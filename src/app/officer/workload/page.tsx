@@ -2,7 +2,7 @@ import React from 'react';
 import { prisma } from '@/lib/db/prisma';
 import { getSessionUser } from '@/lib/auth/session';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { BarChart3, Building2, CheckCircle2, Clock, UserCheck } from 'lucide-react';
+import { UserCheck } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,84 +11,111 @@ export default async function OfficerWorkloadPage() {
   if (!user) return null;
 
   const departmentId = user.officerProfile?.departmentId;
-  const department = departmentId
-    ? await prisma.department.findUnique({
-        where: { id: departmentId },
-        include: {
-          officers: {
-            include: {
-              user: true,
-              complaintsAssigned: {
-                select: { id: true, status: true, priority: true },
-              },
-            },
-          },
-        },
-      })
-    : null;
+
+  if (user.role === 'OFFICER' && !departmentId) {
+    return (
+      <Card className="p-8 text-center space-y-2">
+        <h1 className="text-lg font-medium text-ink">No department assigned</h1>
+        <p className="text-sm text-ink-secondary">
+          Your officer profile is not assigned to a municipal department.
+        </p>
+      </Card>
+    );
+  }
+
+  const officers = await prisma.officerProfile.findMany({
+    where: departmentId ? { departmentId } : undefined,
+    include: {
+      user: { select: { name: true } },
+      department: { select: { name: true, code: true } },
+      complaintsAssigned: {
+        select: { id: true, status: true },
+      },
+    },
+    orderBy: { employeeId: 'asc' },
+  });
+
+  const headingDepartment =
+    user.officerProfile?.department?.name || 'All municipal departments';
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gov-900">Department Workload Distribution</h1>
-        <p className="text-xs text-slate-500 mt-1">
-          {department?.name || 'Department'} • Active ticket allocation and field balance.
+        <h1 className="text-2xl font-medium tracking-tight text-ink">
+          Department workload
+        </h1>
+        <p className="text-xs text-ink-secondary mt-1">
+          {headingDepartment} · Active ticket allocation across officers
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {department?.officers.map((officer) => {
-          const totalAssigned = officer.complaintsAssigned.length;
-          const activeCases = officer.complaintsAssigned.filter((c) =>
-            ['ASSIGNED', 'IN_PROGRESS', 'UNDER_REVIEW'].includes(c.status)
-          ).length;
-          const resolvedCases = officer.complaintsAssigned.filter(
-            (c) => c.status === 'RESOLVED'
-          ).length;
+      {officers.length === 0 ? (
+        <Card className="p-8 text-center text-sm text-ink-muted">
+          No officers found for this department.
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {officers.map((officer) => {
+            const totalAssigned = officer.complaintsAssigned.length;
+            const activeCases = officer.complaintsAssigned.filter((c) =>
+              [
+                'SUBMITTED',
+                'UNDER_REVIEW',
+                'ASSIGNED',
+                'IN_PROGRESS',
+                'AWAITING_CITIZEN_RESPONSE',
+                'REOPENED',
+              ].includes(c.status)
+            ).length;
+            const resolvedCases = officer.complaintsAssigned.filter(
+              (c) => c.status === 'RESOLVED'
+            ).length;
 
-          return (
-            <Card key={officer.id} className="border-slate-200">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="text-sm font-bold text-slate-900">
-                      {officer.user.name}
-                    </CardTitle>
-                    <p className="text-[11px] text-slate-400 font-mono">
-                      {officer.employeeId} • {officer.designation || 'Field Officer'}
-                    </p>
+            return (
+              <Card key={officer.id}>
+                <CardHeader className="pb-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-sm">{officer.user.name}</CardTitle>
+                      <p className="text-xs text-ink-muted font-mono mt-0.5">
+                        {officer.employeeId} · {officer.designation || 'Field officer'}
+                      </p>
+                      {!departmentId && (
+                        <p className="text-xs text-ink-secondary mt-0.5">
+                          {officer.department.name}
+                        </p>
+                      )}
+                    </div>
+                    <UserCheck className="h-4 w-4 text-ink-muted flex-shrink-0 mt-0.5" strokeWidth={1.5} />
                   </div>
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gov-50 text-gov-800">
-                    <UserCheck className="h-5 w-5" />
+                </CardHeader>
+                <CardContent className="space-y-2.5 text-xs">
+                  <div className="flex justify-between items-center">
+                    <span className="text-ink-muted">Active workload</span>
+                    <span className="font-mono font-medium tabular-nums text-amber-800 text-sm">
+                      {activeCases}
+                    </span>
                   </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-4 space-y-3 text-xs">
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-500">Active Workload:</span>
-                  <span className="font-bold text-amber-600 font-mono text-sm">
-                    {activeCases} cases
-                  </span>
-                </div>
 
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-500">Resolved Cases:</span>
-                  <span className="font-bold text-emerald-600 font-mono text-sm">
-                    {resolvedCases} cases
-                  </span>
-                </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-ink-muted">Resolved</span>
+                    <span className="font-mono font-medium tabular-nums text-emerald-800 text-sm">
+                      {resolvedCases}
+                    </span>
+                  </div>
 
-                <div className="flex justify-between items-center pt-2 border-t border-slate-100">
-                  <span className="text-slate-500">Total Lifetime:</span>
-                  <span className="font-bold text-slate-800 font-mono">
-                    {totalAssigned} cases
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                  <div className="flex justify-between items-center pt-2.5 border-t border-black/[0.06]">
+                    <span className="text-ink-muted">Lifetime assigned</span>
+                    <span className="font-mono font-medium tabular-nums text-ink">
+                      {totalAssigned}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

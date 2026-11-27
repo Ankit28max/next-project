@@ -13,49 +13,51 @@ export default async function ProfilePage() {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-gov-900">Citizen Profile</h1>
-        <p className="text-xs text-slate-500">
-          Your registered identity and authentication details.
+        <h1 className="text-2xl font-medium tracking-tight text-ink">Profile</h1>
+        <p className="text-xs text-ink-secondary">
+          Registered identity and contact details
         </p>
       </div>
 
-      <Card className="border-slate-200">
+      <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>Account Details</CardTitle>
-            <Badge variant="secondary">{user.role}</Badge>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-sm">Account details</CardTitle>
+            <Badge variant="default">
+              {user.role.charAt(0) + user.role.slice(1).toLowerCase()}
+            </Badge>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4 text-xs">
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
-            <User className="h-5 w-5 text-gov-700" />
+        <CardContent className="space-y-3 text-xs">
+          <div className="flex items-center gap-3 p-3.5 rounded-lg bg-neutral-50 border border-black/[0.06]">
+            <User className="h-4 w-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
             <div>
-              <span className="text-slate-400 font-medium block">Full Name:</span>
-              <span className="font-bold text-slate-900 text-sm">{user.name}</span>
+              <span className="text-ink-muted block">Full name</span>
+              <span className="font-medium text-ink text-sm">{user.name}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
-            <Mail className="h-5 w-5 text-gov-700" />
+          <div className="flex items-center gap-3 p-3.5 rounded-lg bg-neutral-50 border border-black/[0.06]">
+            <Mail className="h-4 w-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
             <div>
-              <span className="text-slate-400 font-medium block">Email Address:</span>
-              <span className="font-mono text-slate-900">{user.email}</span>
+              <span className="text-ink-muted block">Email address</span>
+              <span className="font-mono text-ink">{user.email}</span>
             </div>
           </div>
 
           {user.phone && (
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <Phone className="h-5 w-5 text-gov-700" />
+            <div className="flex items-center gap-3 p-3.5 rounded-lg bg-neutral-50 border border-black/[0.06]">
+              <Phone className="h-4 w-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
               <div>
-                <span className="text-slate-400 font-medium block">Mobile Phone:</span>
-                <span className="font-mono text-slate-900">{user.phone}</span>
+                <span className="text-ink-muted block">Mobile phone</span>
+                <span className="font-mono text-ink">{user.phone}</span>
               </div>
             </div>
           )}
 
-          <div className="flex items-center gap-2 text-emerald-700 bg-emerald-50 p-3 rounded-lg border border-emerald-200">
-            <ShieldCheck className="h-4 w-4" />
-            <span>Account identity verified for civic grievance submission.</span>
+          <div className="flex items-center gap-2 text-emerald-900 bg-emerald-50/80 p-3.5 rounded-lg border border-emerald-200/80">
+            <ShieldCheck className="h-4 w-4 text-emerald-700 flex-shrink-0" strokeWidth={1.5} />
+            <span>Account verified for municipal grievance submission.</span>
           </div>
         </CardContent>
       </Card>

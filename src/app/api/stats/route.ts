@@ -11,9 +11,21 @@ export async function GET() {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Role-based where condition
+    if (user.role === 'CITIZEN') {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Administrative statistics require staff access' },
+        { status: 403 }
+      );
+    }
+
     const where: any = {};
-    if (user.role === 'OFFICER' && user.officerProfile?.departmentId) {
+    if (user.role === 'OFFICER') {
+      if (!user.officerProfile?.departmentId) {
+        return NextResponse.json(
+          { success: false, error: 'Officer profile is missing a department assignment' },
+          { status: 403 }
+        );
+      }
       where.departmentId = user.officerProfile.departmentId;
     }
 
@@ -23,10 +35,12 @@ export async function GET() {
       underReviewCount,
       assignedCount,
       inProgressCount,
+      awaitingCitizenCount,
+      reopenedCount,
       resolvedCount,
       rejectedCount,
       highFraudRiskCount,
-      duplicateCount,
+      duplicateFlaggedCount,
       complaintsByDept,
       complaintsByCategory,
       resolvedComplaints,
@@ -36,14 +50,12 @@ export async function GET() {
       prisma.complaint.count({ where: { ...where, status: 'UNDER_REVIEW' } }),
       prisma.complaint.count({ where: { ...where, status: 'ASSIGNED' } }),
       prisma.complaint.count({ where: { ...where, status: 'IN_PROGRESS' } }),
+      prisma.complaint.count({ where: { ...where, status: 'AWAITING_CITIZEN_RESPONSE' } }),
+      prisma.complaint.count({ where: { ...where, status: 'REOPENED' } }),
       prisma.complaint.count({ where: { ...where, status: 'RESOLVED' } }),
       prisma.complaint.count({ where: { ...where, status: 'REJECTED' } }),
       prisma.complaint.count({ where: { ...where, fraudRiskLevel: 'HIGH' } }),
-      prisma.complaintMatch.count({
-        where: where.departmentId
-          ? { complaint: { departmentId: where.departmentId } }
-          : undefined,
-      }),
+      prisma.complaint.count({ where: { ...where, duplicateScore: { gte: 0.6 } } }),
       prisma.complaint.groupBy({
         by: ['departmentId'],
         _count: { id: true },
@@ -57,22 +69,21 @@ export async function GET() {
       prisma.complaint.findMany({
         where: { ...where, status: 'RESOLVED', resolvedAt: { not: null } },
         select: { createdAt: true, resolvedAt: true },
-        take: 100,
+        orderBy: { resolvedAt: 'desc' },
+        take: 200,
       }),
     ]);
 
-    // Calculate Average Resolution Time in Hours
     let avgResolutionHours = 0;
     if (resolvedComplaints.length > 0) {
       const totalHours = resolvedComplaints.reduce((acc, curr) => {
         if (!curr.resolvedAt) return acc;
         const diffMs = new Date(curr.resolvedAt).getTime() - new Date(curr.createdAt).getTime();
-        return acc + diffMs / (1000 * 60 * 60);
+        return acc + Math.max(0, diffMs) / (1000 * 60 * 60);
       }, 0);
       avgResolutionHours = Math.round((totalHours / resolvedComplaints.length) * 10) / 10;
     }
 
-    // Hydrate Department Names
     const departments = await prisma.department.findMany({
       select: { id: true, name: true, code: true },
     });
@@ -84,7 +95,6 @@ export async function GET() {
       count: item._count.id,
     }));
 
-    // Hydrate Category Names
     const categories = await prisma.complaintCategory.findMany({
       select: { id: true, name: true },
     });
@@ -104,16 +114,18 @@ export async function GET() {
         underReview: underReviewCount,
         assigned: assignedCount,
         inProgress: inProgressCount,
+        awaitingCitizenResponse: awaitingCitizenCount,
+        reopened: reopenedCount,
         resolved: resolvedCount,
         rejected: rejectedCount,
         highFraudRisk: highFraudRiskCount,
-        duplicatesFlagged: duplicateCount,
+        duplicatesFlagged: duplicateFlaggedCount,
         avgResolutionHours,
         byDepartment: departmentStats,
         byCategory: categoryStats,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Stats error:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to compute dashboard statistics' },

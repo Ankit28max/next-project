@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import 'leaflet/dist/leaflet.css';
 
 interface ComplaintMapProps {
   latitude: number;
@@ -12,7 +13,7 @@ interface ComplaintMapProps {
 export default function LeafletComplaintMap({
   latitude,
   longitude,
-  title = 'Grievance Location',
+  title = 'Grievance location',
   address,
 }: ComplaintMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -21,40 +22,59 @@ export default function LeafletComplaintMap({
   useEffect(() => {
     if (typeof window === 'undefined' || !mapContainerRef.current) return;
 
+    let cancelled = false;
+
     async function initMap() {
       const L = (await import('leaflet')).default;
+      const container = mapContainerRef.current;
+      if (cancelled || !container || mapInstanceRef.current) return;
 
-      if (!document.getElementById('leaflet-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
+      // Guard against StrictMode double-init residue
+      if ((container as any)._leaflet_id) {
+        delete (container as any)._leaflet_id;
       }
 
-      delete (L.Icon.Default.prototype as any)._getIconUrl;
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-        iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-        shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-      });
-
-      if (!mapContainerRef.current || mapInstanceRef.current) return;
-
-      const map = L.map(mapContainerRef.current).setView([latitude, longitude], 15);
+      const map = L.map(container).setView([latitude, longitude], 15);
       mapInstanceRef.current = map;
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
       }).addTo(map);
 
-      const marker = L.marker([latitude, longitude]).addTo(map);
-      marker.bindPopup(`<b>${title}</b><br/>${address || ''}`).openPopup();
+      const pinIcon = L.divIcon({
+        className: 'jansetu-map-pin',
+        html: `<div style="width:16px;height:16px;border-radius:9999px;background:#1b3753;border:3px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+        popupAnchor: [0, -10],
+      });
+
+      const marker = L.marker([latitude, longitude], { icon: pinIcon }).addTo(map);
+
+      // Build popup with DOM nodes + textContent to prevent Stored XSS
+      const popupEl = document.createElement('div');
+      popupEl.style.fontSize = '12px';
+      popupEl.style.lineHeight = '1.4';
+
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = title;
+      popupEl.appendChild(titleEl);
+
+      if (address) {
+        const addrEl = document.createElement('div');
+        addrEl.style.marginTop = '2px';
+        addrEl.style.color = '#4a5363';
+        addrEl.textContent = address;
+        popupEl.appendChild(addrEl);
+      }
+
+      marker.bindPopup(popupEl).openPopup();
     }
 
     initMap();
 
     return () => {
+      cancelled = true;
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
@@ -63,12 +83,12 @@ export default function LeafletComplaintMap({
   }, [latitude, longitude, title, address]);
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       <div
         ref={mapContainerRef}
-        className="h-56 w-full rounded-xl border border-slate-300 shadow-inner z-0 overflow-hidden"
+        className="h-56 w-full rounded-xl border border-black/15 z-0 overflow-hidden bg-neutral-100"
       />
-      <p className="text-[11px] text-slate-500 font-mono text-right">
+      <p className="text-xs text-ink-muted font-mono tabular-nums text-right">
         Coordinates: {latitude.toFixed(5)}, {longitude.toFixed(5)}
       </p>
     </div>

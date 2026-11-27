@@ -24,6 +24,7 @@ export interface AuthUser {
     id: string;
     departmentId: string;
     employeeId: string;
+    active: boolean;
     department: {
       id: string;
       code: string;
@@ -54,6 +55,7 @@ export interface ComplaintSubmissionInput {
 
 export interface AIClassificationResult {
   predictedCategory: string;
+  predictedCategoryCode?: string;
   confidence: number;
   explanation: string;
   recommendedDepartmentId?: string;

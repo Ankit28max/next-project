@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import 'leaflet/dist/leaflet.css';
 import { Button } from '@/components/ui/button';
 import { Locate, MapPin } from 'lucide-react';
 
@@ -12,66 +13,93 @@ interface LocationPickerProps {
 
 export default function LeafletLocationPicker({
   initialLat = 28.6139,
-  initialLng = 77.2090,
+  initialLng = 77.209,
   onLocationSelect,
 }: LocationPickerProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
+  const onSelectRef = useRef(onLocationSelect);
+  onSelectRef.current = onLocationSelect;
+
+  const startLat = initialLat ?? 28.6139;
+  const startLng = initialLng ?? 77.209;
 
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({
-    lat: initialLat || 28.6139,
-    lng: initialLng || 77.2090,
+    lat: startLat,
+    lng: startLng,
   });
   const [isLocating, setIsLocating] = useState(false);
   const [addressLoading, setAddressLoading] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
 
-  // Initialize Leaflet only in browser
+  const handleReverseGeocode = useCallback(async (lat: number, lng: number) => {
+    setAddressLoading(true);
+    let resolvedAddress: string | undefined;
+
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
+          lat
+        )}&lon=${encodeURIComponent(lng)}`
+      );
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.display_name) {
+          resolvedAddress = data.display_name;
+        }
+      }
+    } catch {
+      // Fallback to coordinates only
+    } finally {
+      setAddressLoading(false);
+      onSelectRef.current(lat, lng, resolvedAddress);
+    }
+  }, []);
+
+  // Initialize Leaflet safely under React 18 StrictMode
   useEffect(() => {
     if (typeof window === 'undefined' || !mapContainerRef.current) return;
 
-    let isMounted = true;
+    let cancelled = false;
 
     async function initMap() {
       const L = (await import('leaflet')).default;
-      // Inject Leaflet CSS dynamically if not present
-      if (!document.getElementById('leaflet-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
+      const container = mapContainerRef.current;
+      if (cancelled || !container || mapInstanceRef.current) return;
+
+      if ((container as any)._leaflet_id) {
+        delete (container as any)._leaflet_id;
       }
 
-      // Fix Leaflet default icon paths
-      delete (L.Icon.Default.prototype as any)._getIconUrl;
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-        iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-        shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-      });
-
-      if (!mapContainerRef.current || mapInstanceRef.current) return;
-
-      const map = L.map(mapContainerRef.current).setView([coords.lat, coords.lng], 14);
+      const map = L.map(container).setView([startLat, startLng], 14);
       mapInstanceRef.current = map;
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
       }).addTo(map);
 
-      const marker = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(map);
+      const pinIcon = L.divIcon({
+        className: 'jansetu-map-pin',
+        html: `<div style="width:18px;height:18px;border-radius:9999px;background:#1b3753;border:3px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);cursor:grab;"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+
+      const marker = L.marker([startLat, startLng], { draggable: true, icon: pinIcon }).addTo(map);
       markerRef.current = marker;
 
-      marker.on('dragend', async function (e: any) {
+      marker.on('dragend', (e: any) => {
         const position = e.target.getLatLng();
         setCoords({ lat: position.lat, lng: position.lng });
+        setGeoError(null);
         handleReverseGeocode(position.lat, position.lng);
       });
 
-      map.on('click', async function (e: any) {
+      map.on('click', (e: any) => {
         marker.setLatLng(e.latlng);
         setCoords({ lat: e.latlng.lat, lng: e.latlng.lng });
+        setGeoError(null);
         handleReverseGeocode(e.latlng.lat, e.latlng.lng);
       });
     }
@@ -79,42 +107,19 @@ export default function LeafletLocationPicker({
     initMap();
 
     return () => {
+      cancelled = true;
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
+        markerRef.current = null;
       }
     };
-  }, []);
-
-  const handleReverseGeocode = async (lat: number, lng: number) => {
-    setAddressLoading(true);
-    let resolvedAddress = `Coordinates: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-
-    try {
-      // Nominatim public geocoding with user-agent
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
-        {
-          headers: { 'User-Agent': 'SmartGrievancePortal/1.0' },
-        }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.display_name) {
-          resolvedAddress = data.display_name;
-        }
-      }
-    } catch (err) {
-      // Fallback
-    } finally {
-      setAddressLoading(false);
-      onLocationSelect(lat, lng, resolvedAddress);
-    }
-  };
+  }, [handleReverseGeocode, startLat, startLng]);
 
   const handleGetCurrentLocation = () => {
+    setGeoError(null);
     if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser');
+      setGeoError('Geolocation is not supported by your browser. Click the map to set the pin manually.');
       return;
     }
 
@@ -135,9 +140,9 @@ export default function LeafletLocationPicker({
 
         handleReverseGeocode(lat, lng);
       },
-      (error) => {
+      () => {
         setIsLocating(false);
-        alert('Could not retrieve current location. Please pick location manually on the map.');
+        setGeoError('Could not access GPS location. Click directly on the map to place the pin.');
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
@@ -146,9 +151,9 @@ export default function LeafletLocationPicker({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
-          <MapPin className="h-4 w-4 text-gov-700" />
-          <span>Click on map or drag pin to mark the incident location</span>
+        <div className="flex items-center gap-2 text-xs text-ink-secondary font-medium">
+          <MapPin className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+          <span>Click on the map or drag the pin to mark the incident location</span>
         </div>
         <Button
           type="button"
@@ -156,24 +161,29 @@ export default function LeafletLocationPicker({
           size="sm"
           onClick={handleGetCurrentLocation}
           isLoading={isLocating}
-          className="text-xs"
         >
-          <Locate className="h-3.5 w-3.5 mr-1" />
-          Use GPS Location
+          <Locate className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+          <span>Use GPS</span>
         </Button>
       </div>
+
+      {geoError && (
+        <p role="alert" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          {geoError}
+        </p>
+      )}
 
       {/* Map Canvas */}
       <div
         ref={mapContainerRef}
-        className="h-64 w-full rounded-xl border border-slate-300 shadow-inner z-0 overflow-hidden"
+        className="h-64 w-full rounded-xl border border-black/15 z-0 overflow-hidden bg-neutral-100"
       />
 
-      <div className="flex items-center justify-between text-xs text-slate-500 font-mono bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+      <div className="flex items-center justify-between text-xs text-ink-muted font-mono tabular-nums bg-neutral-50 px-3 py-2 rounded-lg border border-black/[0.08]">
         <span>
-          Selected: {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
+          Pin: {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
         </span>
-        {addressLoading && <span className="text-gov-700 animate-pulse">Resolving address...</span>}
+        {addressLoading && <span className="text-gov-800">Looking up street address…</span>}
       </div>
     </div>
   );

@@ -5,10 +5,12 @@ import { getSessionUser } from '@/lib/auth/session';
 import { logAuditEvent } from '@/lib/audit';
 import { createNotification } from '@/lib/notifications';
 
+export const dynamic = 'force-dynamic';
+
 const assignSchema = z.object({
-  departmentId: z.string().optional(),
-  assignedOfficerId: z.string().optional().nullable(),
-  reason: z.string().optional(),
+  departmentId: z.string().min(1).optional(),
+  assignedOfficerId: z.string().min(1).optional().nullable(),
+  reason: z.string().trim().max(1000).optional(),
 });
 
 export async function POST(
@@ -17,14 +19,25 @@ export async function POST(
 ) {
   try {
     const user = await getSessionUser();
-    if (!user || (user.role !== 'ADMIN' && user.role !== 'OFFICER')) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 });
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (user.role !== 'ADMIN') {
+      return NextResponse.json(
+        { success: false, error: 'Only administrators may reassign departments or officers' },
+        { status: 403 }
+      );
     }
 
     const { id } = params;
-    const body = await req.json();
-    const result = assignSchema.safeParse(body);
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ success: false, error: 'Invalid JSON request body' }, { status: 400 });
+    }
 
+    const result = assignSchema.safeParse(body);
     if (!result.success) {
       return NextResponse.json(
         { success: false, error: result.error.errors[0].message },
@@ -34,21 +47,59 @@ export async function POST(
 
     const { departmentId, assignedOfficerId, reason } = result.data;
 
-    const complaint = await prisma.complaint.findUnique({
-      where: { id },
-    });
-
+    const complaint = await prisma.complaint.findUnique({ where: { id } });
     if (!complaint) {
       return NextResponse.json({ success: false, error: 'Complaint not found' }, { status: 404 });
     }
+
+    const targetDepartmentId = departmentId || complaint.departmentId;
+
+    if (departmentId) {
+      const deptExists = await prisma.department.findUnique({
+        where: { id: departmentId },
+        select: { id: true },
+      });
+      if (!deptExists) {
+        return NextResponse.json({ success: false, error: 'Target department not found' }, { status: 400 });
+      }
+    }
+
+    let nextOfficerId: string | null =
+      assignedOfficerId !== undefined
+        ? assignedOfficerId
+        : departmentId && departmentId !== complaint.departmentId
+        ? null // Clear stale officer from previous department
+        : complaint.assignedOfficerId;
+
+    let targetOfficer: { id: string; userId: string; departmentId: string; active: boolean } | null = null;
+    if (nextOfficerId) {
+      targetOfficer = await prisma.officerProfile.findUnique({
+        where: { id: nextOfficerId },
+        select: { id: true, userId: true, departmentId: true, active: true },
+      });
+      if (!targetOfficer || !targetOfficer.active) {
+        return NextResponse.json(
+          { success: false, error: 'Assigned officer not found or inactive' },
+          { status: 400 }
+        );
+      }
+      if (targetDepartmentId && targetOfficer.departmentId !== targetDepartmentId) {
+        return NextResponse.json(
+          { success: false, error: 'Assigned officer does not belong to the target department' },
+          { status: 400 }
+        );
+      }
+    }
+
+    const nextStatus = nextOfficerId ? 'ASSIGNED' : complaint.status;
 
     const updated = await prisma.$transaction(async (tx) => {
       const comp = await tx.complaint.update({
         where: { id },
         data: {
-          departmentId: departmentId || complaint.departmentId,
-          assignedOfficerId: assignedOfficerId !== undefined ? assignedOfficerId : complaint.assignedOfficerId,
-          status: assignedOfficerId ? 'ASSIGNED' : complaint.status,
+          departmentId: targetDepartmentId,
+          assignedOfficerId: nextOfficerId,
+          status: nextStatus,
         },
       });
 
@@ -57,8 +108,8 @@ export async function POST(
           complaintId: id,
           actorId: user.id,
           previousStatus: complaint.status,
-          newStatus: assignedOfficerId ? 'ASSIGNED' : complaint.status,
-          remarks: `Reassigned by ${user.name}. ${reason ? `Reason: ${reason}` : ''}`,
+          newStatus: nextStatus,
+          remarks: `Reassigned by ${user.name}.${reason ? ` Reason: ${reason}` : ''}`,
           isInternal: true,
         },
       });
@@ -66,29 +117,27 @@ export async function POST(
       return comp;
     });
 
-    // Notify newly assigned officer if present
-    if (assignedOfficerId) {
-      const officer = await prisma.officerProfile.findUnique({
-        where: { id: assignedOfficerId },
+    if (targetOfficer) {
+      await createNotification({
+        userId: targetOfficer.userId,
+        complaintId: id,
+        title: `Grievance assigned: ${complaint.referenceNumber}`,
+        message: `Grievance ${complaint.referenceNumber} was assigned to your queue by ${user.name}.`,
+        type: 'ASSIGNMENT',
       });
-      if (officer) {
-        await createNotification({
-          userId: officer.userId,
-          complaintId: id,
-          title: `New Grievance Assigned: ${complaint.referenceNumber}`,
-          message: `Grievance has been assigned to your queue by ${user.name}.`,
-          type: 'ASSIGNMENT',
-        });
-      }
     }
 
-    // Log Audit Event
     await logAuditEvent({
       actorId: user.id,
       action: 'COMPLAINT_REASSIGNED',
       entityType: 'Complaint',
       entityId: id,
-      metadata: { departmentId, assignedOfficerId, reason },
+      metadata: {
+        departmentId: targetDepartmentId,
+        assignedOfficerId: nextOfficerId,
+        reason,
+      },
+      ipAddress: req.headers.get('x-forwarded-for') || req.ip,
     });
 
     return NextResponse.json({
@@ -96,7 +145,7 @@ export async function POST(
       message: 'Grievance reassigned successfully',
       data: updated,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Reassignment error:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to reassign complaint' },

@@ -10,7 +10,6 @@ import {
   FileText,
   FolderGit2,
   LayoutDashboard,
-  ShieldAlert,
   Users2,
   Workflow,
 } from 'lucide-react';
@@ -19,20 +18,20 @@ export function AdminNav() {
   const pathname = usePathname();
 
   const navItems = [
-    { label: 'Admin Hub', href: '/admin', icon: LayoutDashboard },
-    { label: 'All Grievances', href: '/admin/complaints', icon: FileText },
+    { label: 'Overview', href: '/admin', icon: LayoutDashboard },
+    { label: 'Grievances', href: '/admin/complaints', icon: FileText },
     { label: 'Departments', href: '/admin/departments', icon: Building2 },
     { label: 'Officers', href: '/admin/officers', icon: Users2 },
-    { label: 'User Directory', href: '/admin/users', icon: FolderGit2 },
-    { label: 'Routing Rules', href: '/admin/routing', icon: Workflow },
-    { label: 'Audit Logs', href: '/admin/audit', icon: Activity },
+    { label: 'Users', href: '/admin/users', icon: FolderGit2 },
+    { label: 'Routing rules', href: '/admin/routing', icon: Workflow },
+    { label: 'Audit log', href: '/admin/audit', icon: Activity },
   ];
 
   return (
-    <div className="bg-slate-900 text-white border-b border-slate-800">
+    <div className="bg-[#181d26] text-white border-b border-white/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between py-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+        <div className="flex items-center justify-between py-2 gap-4">
+          <nav aria-label="Administrator console" className="flex items-center gap-1 overflow-x-auto">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive =
@@ -45,23 +44,22 @@ export function AdminNav() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all',
+                    'flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors duration-150',
                     isActive
-                      ? 'bg-gov-600 text-white shadow-xs font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                      ? 'bg-white/[0.12] text-white'
+                      : 'text-[#a3acb9] hover:text-white hover:bg-white/[0.06]'
                   )}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-4 w-4 flex-shrink-0" strokeWidth={1.5} />
                   <span>{item.label}</span>
                 </Link>
               );
             })}
-          </div>
+          </nav>
 
-          <div className="hidden sm:flex items-center gap-1.5 text-xs text-rose-400 font-mono bg-slate-800 px-2 py-0.5 rounded border border-rose-500/20">
-            <ShieldAlert className="h-3.5 w-3.5" />
-            <span>Root Administrator</span>
-          </div>
+          <span className="hidden sm:inline font-mono text-xs text-[#9aa3b2]">
+            Administrator
+          </span>
         </div>
       </div>
     </div>

@@ -2,15 +2,15 @@ import React from 'react';
 import { prisma } from '@/lib/db/prisma';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Building2, Mail, Phone, ShieldCheck, UserCheck } from 'lucide-react';
+import { Building2, Mail, Phone } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminOfficersPage() {
   const officers = await prisma.officerProfile.findMany({
     include: {
-      user: true,
-      department: true,
+      user: { select: { name: true, email: true, phone: true } },
+      department: { select: { name: true } },
       complaintsAssigned: {
         select: { id: true, status: true },
       },
@@ -21,61 +21,73 @@ export default async function AdminOfficersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gov-900">Department Officers Directory</h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Active field engineers, division inspectors, and departmental grievance officers.
+        <h1 className="text-2xl font-medium tracking-tight text-ink">
+          Department officers
+        </h1>
+        <p className="text-xs text-ink-secondary mt-1">
+          Field engineers, inspectors, and grievance officers with live queue counts
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {officers.map((off) => {
-          const totalAssigned = off.complaintsAssigned.length;
           const activeWorkload = off.complaintsAssigned.filter((c) =>
-            ['ASSIGNED', 'IN_PROGRESS', 'UNDER_REVIEW'].includes(c.status)
+            [
+              'SUBMITTED',
+              'UNDER_REVIEW',
+              'ASSIGNED',
+              'IN_PROGRESS',
+              'AWAITING_CITIZEN_RESPONSE',
+              'REOPENED',
+            ].includes(c.status)
           ).length;
           const resolvedCount = off.complaintsAssigned.filter((c) => c.status === 'RESOLVED').length;
 
           return (
-            <Card key={off.id} className="border-slate-200">
+            <Card key={off.id}>
               <CardContent className="p-5 space-y-4 text-xs">
-                <div className="flex items-start justify-between">
+                <div className="flex items-start justify-between gap-2">
                   <div className="space-y-0.5">
-                    <span className="font-mono text-[11px] font-bold text-gov-900 bg-gov-50 px-2 py-0.5 rounded border border-gov-200">
+                    <span className="font-mono text-xs text-ink-muted">
                       {off.employeeId}
                     </span>
-                    <h3 className="font-bold text-slate-900 text-sm mt-1">{off.user.name}</h3>
-                    <p className="text-slate-500 text-[11px]">{off.designation || 'Field Officer'}</p>
+                    <h2 className="font-medium text-ink text-sm">{off.user.name}</h2>
+                    <p className="text-ink-secondary">{off.designation || 'Field officer'}</p>
                   </div>
                   <Badge variant={off.active ? 'success' : 'default'}>
                     {off.active ? 'Active' : 'Inactive'}
                   </Badge>
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1.5 text-[11px]">
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                    <Building2 className="h-3.5 w-3.5 text-gov-700" />
+                <div className="p-3 rounded-lg bg-neutral-50 border border-black/[0.06] space-y-1.5">
+                  <div className="flex items-center gap-2 font-medium text-ink">
+                    <Building2 className="h-4 w-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
                     <span>{off.department.name}</span>
                   </div>
-                  <div className="flex items-center gap-1.5 text-slate-500">
-                    <Mail className="h-3.5 w-3.5" />
-                    <span className="font-mono">{off.user.email}</span>
+                  <div className="flex items-center gap-2 text-ink-secondary">
+                    <Mail className="h-4 w-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
+                    <span className="font-mono truncate">{off.user.email}</span>
                   </div>
                   {off.user.phone && (
-                    <div className="flex items-center gap-1.5 text-slate-500">
-                      <Phone className="h-3.5 w-3.5" />
-                      <span>{off.user.phone}</span>
+                    <div className="flex items-center gap-2 text-ink-secondary">
+                      <Phone className="h-4 w-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
+                      <span className="font-mono">{off.user.phone}</span>
                     </div>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-center">
-                  <div className="p-2 rounded bg-amber-50 border border-amber-200/60">
-                    <span className="text-[10px] text-amber-700 block font-medium">Active Queue</span>
-                    <span className="text-base font-bold text-amber-800 font-mono">{activeWorkload}</span>
+                <div className="grid grid-cols-2 gap-3 pt-2 border-t border-black/[0.06]">
+                  <div>
+                    <span className="text-ink-muted block">Active queue</span>
+                    <span className="text-lg font-medium text-amber-800 font-mono tabular-nums">
+                      {activeWorkload}
+                    </span>
                   </div>
-                  <div className="p-2 rounded bg-emerald-50 border border-emerald-200/60">
-                    <span className="text-[10px] text-emerald-700 block font-medium">Resolved</span>
-                    <span className="text-base font-bold text-emerald-800 font-mono">{resolvedCount}</span>
+                  <div>
+                    <span className="text-ink-muted block">Resolved</span>
+                    <span className="text-lg font-medium text-emerald-800 font-mono tabular-nums">
+                      {resolvedCount}
+                    </span>
                   </div>
                 </div>
               </CardContent>

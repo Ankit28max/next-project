@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { CopyCheck, ExternalLink, MapPin } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Badge, DocketStamp } from '@/components/ui/badge';
 
 export interface DuplicateMatchItem {
   id?: string;
@@ -24,84 +24,88 @@ interface DuplicateMatchCardProps {
 export function DuplicateMatchCard({ matches, basePath = '/officer/complaints' }: DuplicateMatchCardProps) {
   if (!matches || matches.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-5 text-center">
-        <CopyCheck className="mx-auto h-8 w-8 text-emerald-500 mb-2 opacity-80" />
-        <h4 className="text-sm font-semibold text-slate-800">No Duplicate Complaints Found</h4>
-        <p className="text-xs text-slate-500 mt-1">
-          Multi-signal analysis confirms this appears to be a unique grievance.
+      <div className="rounded-xl border border-black/[0.08] bg-white p-5 space-y-1.5">
+        <div className="flex items-center gap-2">
+          <CopyCheck className="h-4 w-4 text-emerald-700" strokeWidth={1.5} />
+          <h4 className="text-sm font-medium text-ink">No duplicate complaints found</h4>
+        </div>
+        <p className="text-xs text-ink-secondary">
+          Multi-signal analysis indicates this is a distinct civic report.
         </p>
       </div>
     );
   }
 
+  const sortedMatches = [...matches].sort((a, b) => b.combinedScore - a.combinedScore);
+  const highestScore = Math.round(sortedMatches[0].combinedScore * 100);
+
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-5 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="rounded-xl border border-amber-200/90 bg-amber-50/40 p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CopyCheck className="h-5 w-5 text-amber-700" />
-          <h4 className="text-sm font-semibold text-slate-900">
-            Potential Duplicate Grievances Detected ({matches.length})
+          <CopyCheck className="h-4 w-4 text-amber-800" strokeWidth={1.5} />
+          <h4 className="text-sm font-medium text-ink">
+            Linked duplicate candidates ({sortedMatches.length})
           </h4>
         </div>
-        <Badge variant="warning">
-          Highest Similarity: {Math.round(matches[0].combinedScore * 100)}%
+        <Badge variant="warning" className="tabular-nums">
+          Top similarity: {highestScore}%
         </Badge>
       </div>
 
-      <p className="text-xs text-slate-600 leading-relaxed">
-        Multiple citizens may report the same civic incident. Review potential matching complaints to consolidate field dispatch actions:
+      <p className="text-xs text-ink-secondary leading-relaxed">
+        Multiple reports may describe the same incident. Review linked cases to coordinate a single field dispatch.
       </p>
 
       <div className="space-y-3">
-        {matches.map((match, idx) => (
+        {sortedMatches.map((match, idx) => (
           <div
             key={match.matchedComplaintId || idx}
-            className="rounded-lg border border-slate-200 bg-white p-3.5 shadow-sm space-y-2 hover:border-gov-400 transition-colors"
+            className="rounded-lg border border-black/[0.08] bg-white p-4 space-y-2 hover:border-black/20 transition-colors duration-150"
           >
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-semibold text-gov-800 bg-gov-50 px-2 py-0.5 rounded">
-                {match.referenceNumber || 'Existing Complaint'}
-              </span>
-              <span className="text-xs font-bold text-amber-700">
-                Match Score: {Math.round(match.combinedScore * 100)}%
+            <div className="flex items-center justify-between gap-2">
+              <DocketStamp referenceNumber={match.referenceNumber || 'Linked docket'} />
+              <span className="font-mono text-xs font-medium tabular-nums text-amber-800">
+                {Math.round(match.combinedScore * 100)}% match
               </span>
             </div>
 
             {match.title && (
-              <h5 className="text-xs font-medium text-slate-800 line-clamp-1">{match.title}</h5>
+              <p className="text-sm font-medium text-ink line-clamp-1">{match.title}</p>
             )}
 
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted font-mono tabular-nums">
               {match.geographicDistanceKm != null && (
-                <span className="flex items-center gap-1">
-                  <MapPin className="h-3 w-3 text-slate-400" />
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.5} />
                   {match.geographicDistanceKm < 1
-                    ? `${Math.round(match.geographicDistanceKm * 1000)} meters away`
+                    ? `${Math.round(match.geographicDistanceKm * 1000)} m away`
                     : `${match.geographicDistanceKm.toFixed(2)} km away`}
                 </span>
               )}
               {match.textSimilarity != null && (
-                <span>Text Sim: {Math.round(match.textSimilarity * 100)}%</span>
+                <span>Text: {Math.round(match.textSimilarity * 100)}%</span>
               )}
               {match.imageSimilarity != null && match.imageSimilarity > 0 && (
-                <span className="text-gov-700 font-medium">
-                  Image Sim: {Math.round(match.imageSimilarity * 100)}%
+                <span className="text-gov-800 font-medium">
+                  Image: {Math.round(match.imageSimilarity * 100)}%
                 </span>
               )}
             </div>
 
             {match.matchReason && (
-              <p className="text-[11px] text-slate-600 bg-slate-50 p-2 rounded leading-tight">
-                <strong>Signals:</strong> {match.matchReason}
+              <p className="text-xs text-ink-secondary bg-neutral-50 border border-black/[0.06] px-2.5 py-2 rounded leading-relaxed">
+                <strong className="font-medium text-ink">Signals:</strong> {match.matchReason}
               </p>
             )}
 
             <div className="pt-1 flex justify-end">
               <Link
                 href={`${basePath}/${match.matchedComplaintId}`}
-                className="inline-flex items-center gap-1 text-xs font-medium text-gov-700 hover:text-gov-900 hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-gov-900 hover:underline"
               >
-                Inspect Matched Case <ExternalLink className="h-3 w-3" />
+                <span>Inspect case</span>
+                <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
               </Link>
             </div>
           </div>

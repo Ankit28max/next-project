@@ -1,35 +1,33 @@
 import React from 'react';
-import dynamic from 'next/dynamic';
+import nextDynamic from 'next/dynamic';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { prisma } from '@/lib/db/prisma';
 import { getSessionUser } from '@/lib/auth/session';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { PriorityBadge, StatusBadge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
+import { DocketStamp, PriorityBadge, StatusBadge } from '@/components/ui/badge';
 import { StatusTimeline } from '@/components/complaints/StatusTimeline';
+import { ReopenComplaintButton } from '@/components/complaints/ReopenComplaintButton';
 import { formatDate } from '@/lib/utils';
+import { ComplaintStatus, Priority } from '@/types';
 import {
-  AlertCircle,
   ArrowLeft,
   Building2,
   Calendar,
   CheckCircle2,
   Clock,
-  FileText,
   MapPin,
-  RefreshCw,
-  Sparkles,
   User,
 } from 'lucide-react';
 
-const LeafletComplaintMap = dynamic(
+const LeafletComplaintMap = nextDynamic(
   () => import('@/components/maps/LeafletComplaintMap'),
   {
     ssr: false,
     loading: () => (
-      <div className="h-56 w-full rounded-xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
-        Loading Map...
+      <div className="h-56 w-full rounded-xl bg-neutral-100 flex items-center justify-center text-xs text-ink-muted">
+        Loading map…
       </div>
     ),
   }
@@ -48,17 +46,19 @@ export default async function ComplaintDetailPage({ params }: Props) {
   const complaint = await prisma.complaint.findUnique({
     where: { id: params.id },
     include: {
-      category: true,
-      department: true,
+      category: { select: { name: true } },
+      department: { select: { name: true } },
       assignedOfficer: {
-        include: {
+        select: {
+          employeeId: true,
           user: { select: { name: true } },
-          department: true,
         },
       },
-      images: true,
+      images: {
+        select: { id: true, storageUrl: true, fileName: true },
+      },
       statusHistory: {
-        where: { isInternal: false }, // Citizens do NOT see internal staff notes
+        where: { isInternal: false },
         include: {
           actor: { select: { name: true, role: true } },
         },
@@ -69,121 +69,119 @@ export default async function ComplaintDetailPage({ params }: Props) {
 
   if (!complaint) notFound();
 
-  // Scoping: Citizens can only see their own complaints
   if (user.role === 'CITIZEN' && complaint.citizenId !== user.id) {
     redirect('/citizen');
   }
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      {/* Back button & Title */}
-      <div className="flex items-center justify-between">
-        <Link href="/citizen/complaints">
-          <Button variant="ghost" size="sm" className="text-xs">
-            <ArrowLeft className="h-4 w-4 mr-1" /> Back to My Grievances
-          </Button>
+      {/* Back button & Meta */}
+      <div className="flex items-center justify-between gap-4">
+        <Link
+          href="/citizen/complaints"
+          className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+        >
+          <ArrowLeft className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+          <span>Back to my grievances</span>
         </Link>
-        <span className="text-xs text-slate-400 font-mono">
-          Incident ID: {complaint.id}
+        <span className="text-xs text-ink-muted font-mono tabular-nums">
+          Filed {formatDate(complaint.createdAt)}
         </span>
       </div>
 
-      {/* Main Header Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+      {/* Main Header Card */}
+      <Card className="p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-base font-extrabold text-gov-900 bg-gov-50 px-3 py-1 rounded-lg border border-gov-300">
-              {complaint.referenceNumber}
-            </span>
-            <StatusBadge status={complaint.status} />
-            <PriorityBadge priority={complaint.priority} />
+          <div className="flex flex-wrap items-center gap-2">
+            <DocketStamp
+              referenceNumber={complaint.referenceNumber}
+              status={complaint.status as ComplaintStatus}
+              className="text-sm px-2.5 py-1"
+            />
+            <StatusBadge status={complaint.status as ComplaintStatus} />
+            <PriorityBadge priority={complaint.priority as Priority} />
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-mono">
-            <Calendar className="h-3.5 w-3.5" />
-            <span>Filed: {formatDate(complaint.createdAt)}</span>
+          <div className="flex items-center gap-1.5 text-xs text-ink-muted font-mono tabular-nums">
+            <Calendar className="h-4 w-4" strokeWidth={1.5} />
+            <span>{formatDate(complaint.createdAt)}</span>
           </div>
         </div>
 
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+        <h1 className="text-xl sm:text-2xl font-medium text-ink leading-snug">
           {complaint.title}
         </h1>
 
-        <p className="text-sm text-slate-700 leading-relaxed bg-slate-50/70 p-4 rounded-xl border border-slate-100">
+        <p className="text-sm text-ink-secondary leading-relaxed bg-neutral-50 p-4 rounded-lg border border-black/[0.06]">
           {complaint.description}
         </p>
-      </div>
+      </Card>
 
       {/* Resolution Summary (If Resolved) */}
-      {complaint.status === 'RESOLVED' && complaint.resolutionSummary && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-5 space-y-2">
-          <div className="flex items-center gap-2 text-emerald-900 font-bold text-sm">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            <span>Official Resolution Report</span>
+      {complaint.status === 'RESOLVED' && (
+        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-5 space-y-3">
+          <div className="flex items-center gap-2 text-emerald-950 font-medium text-sm">
+            <CheckCircle2 className="h-4 w-4 text-emerald-700" strokeWidth={1.5} />
+            <span>Resolution report</span>
           </div>
-          <p className="text-xs text-emerald-950 leading-relaxed">
-            {complaint.resolutionSummary}
-          </p>
+          {complaint.resolutionSummary && (
+            <p className="text-sm text-emerald-950/90 leading-relaxed">
+              {complaint.resolutionSummary}
+            </p>
+          )}
           {complaint.resolvedAt && (
-            <p className="text-[11px] text-emerald-700 font-mono">
-              Resolved on: {formatDate(complaint.resolvedAt)}
+            <p className="text-xs text-emerald-800 font-mono tabular-nums">
+              Resolved on {formatDate(complaint.resolvedAt)}
             </p>
           )}
 
-          {/* Reopen Action Form */}
-          <div className="pt-3 border-t border-emerald-200/80 flex items-center justify-between">
-            <span className="text-xs text-emerald-800">
-              Issue still not fixed? You may reopen this grievance for re-inspection.
+          {/* Working Client Reopen Action */}
+          <div className="pt-3 border-t border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-xs text-emerald-900">
+              Issue still unresolved? Reopen this docket for field re-inspection.
             </span>
-            <form action={`/api/complaints/${complaint.id}/status`} method="POST">
-              <input type="hidden" name="status" value="REOPENED" />
-              <Button type="button" variant="outline" size="sm" className="text-xs bg-white">
-                <RefreshCw className="h-3.5 w-3.5 mr-1" /> Reopen Grievance
-              </Button>
-            </form>
+            <ReopenComplaintButton complaintId={complaint.id} />
           </div>
         </div>
       )}
 
-      {/* Grid: Left Column (Status Timeline) & Right Column (Meta & Map) */}
+      {/* Grid: Left Column (Status Timeline & Photos) & Right Column (Meta & Map) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Status Timeline */}
-        <div className="md:col-span-2 space-y-4">
-          <Card className="border-slate-200">
+        <div className="md:col-span-2 space-y-6">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Clock className="h-4 w-4 text-gov-700" />
-                <span>Live Redressal Timeline</span>
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Clock className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+                <span>Progress timeline</span>
               </CardTitle>
             </CardHeader>
             <CardContent>
               <StatusTimeline
                 history={complaint.statusHistory as any}
-                currentStatus={complaint.status}
+                currentStatus={complaint.status as ComplaintStatus}
               />
             </CardContent>
           </Card>
 
-          {/* Evidence Photos */}
           {complaint.images.length > 0 && (
-            <Card className="border-slate-200">
+            <Card>
               <CardHeader>
-                <CardTitle className="text-base">Submitted Photo Evidence</CardTitle>
+                <CardTitle className="text-sm">Submitted photo evidence</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {complaint.images.map((img) => (
                     <div
                       key={img.id}
-                      className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50"
+                      className="rounded-lg border border-black/[0.08] overflow-hidden bg-neutral-50"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={img.storageUrl}
-                        alt="Evidence"
+                        alt={img.fileName}
                         className="h-48 w-full object-cover"
                       />
-                      <div className="p-2 text-xs text-slate-600 truncate">
+                      <div className="px-3 py-2 text-xs text-ink-secondary truncate bg-white border-t border-black/[0.06]">
                         {img.fileName}
                       </div>
                     </div>
@@ -196,58 +194,54 @@ export default async function ComplaintDetailPage({ params }: Props) {
 
         {/* Right Metadata Column */}
         <div className="space-y-4">
-          {/* Department & Officer Details */}
-          <Card className="border-slate-200">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm">Assigned Governance Unit</CardTitle>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Assigned unit</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               <div className="space-y-1">
-                <span className="text-slate-400 font-medium block">Department:</span>
-                <span className="font-semibold text-slate-800 flex items-center gap-1.5">
-                  <Building2 className="h-4 w-4 text-gov-700" />
-                  {complaint.department?.name || 'Under Automated Triage'}
+                <span className="text-ink-muted block">Department</span>
+                <span className="font-medium text-ink flex items-center gap-1.5">
+                  <Building2 className="h-4 w-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
+                  <span>{complaint.department?.name || 'Pending triage'}</span>
                 </span>
               </div>
 
               {complaint.category && (
-                <div className="space-y-1 pt-2 border-t border-slate-100">
-                  <span className="text-slate-400 font-medium block">Category:</span>
-                  <span className="font-semibold text-slate-800">
-                    {complaint.category.name}
-                  </span>
+                <div className="space-y-1 pt-3 border-t border-black/[0.06]">
+                  <span className="text-ink-muted block">Category</span>
+                  <span className="font-medium text-ink">{complaint.category.name}</span>
                 </div>
               )}
 
               {complaint.assignedOfficer && (
-                <div className="space-y-1 pt-2 border-t border-slate-100">
-                  <span className="text-slate-400 font-medium block">Assigned Officer:</span>
-                  <span className="font-semibold text-slate-800 flex items-center gap-1">
-                    <User className="h-3.5 w-3.5 text-gov-700" />
-                    {complaint.assignedOfficer.user.name}
+                <div className="space-y-1 pt-3 border-t border-black/[0.06]">
+                  <span className="text-ink-muted block">Assigned officer</span>
+                  <span className="font-medium text-ink flex items-center gap-1.5">
+                    <User className="h-4 w-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
+                    <span>{complaint.assignedOfficer.user.name}</span>
                   </span>
-                  <span className="text-[10px] text-slate-400 block font-mono">
-                    ID: {complaint.assignedOfficer.employeeId}
+                  <span className="text-xs text-ink-muted block font-mono">
+                    {complaint.assignedOfficer.employeeId}
                   </span>
                 </div>
               )}
             </CardContent>
           </Card>
 
-          {/* Incident Location & Map */}
-          <Card className="border-slate-200">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-1.5">
-                <MapPin className="h-4 w-4 text-gov-700" />
-                <span>Incident Location</span>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+                <span>Incident location</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-slate-600 leading-snug">
+              <p className="text-xs text-ink-secondary leading-relaxed">
                 {complaint.address}
               </p>
 
-              {complaint.latitude && complaint.longitude && (
+              {complaint.latitude != null && complaint.longitude != null && (
                 <LeafletComplaintMap
                   latitude={complaint.latitude}
                   longitude={complaint.longitude}

@@ -612,6 +612,94 @@ async function main() {
     },
   });
 
+  // Seed ComplaintAnalysis records so officer review panels show rich advisory details out of the box
+  console.log('Seeding AI Analysis Records...');
+  await prisma.complaintAnalysis.createMany({
+    data: [
+      {
+        complaintId: complaint2.id,
+        modelProvider: 'Mock AI Engine (Academic Deterministic)',
+        modelVersion: 'v2.4-civic',
+        predictedCategory: 'Water Supply & Leakage',
+        confidence: 0.96,
+        duplicateScore: 0.88,
+        fraudRiskScore: 10,
+        fraudRiskLevel: 'LOW',
+        explanation: 'High confidence water supply pipeline burst classification. Linked duplicate cluster detected within 40 meters.',
+        rawResult: {
+          fraudAssessment: {
+            riskScore: 10,
+            riskLevel: 'LOW',
+            flagReasons: ['No suspicious patterns detected. Standard grievance submission.'],
+            recommendedAction: 'Routine department processing. Evidence appears standard.',
+          },
+        },
+      },
+      {
+        complaintId: complaint3.id,
+        modelProvider: 'Mock AI Engine (Academic Deterministic)',
+        modelVersion: 'v2.4-civic',
+        predictedCategory: 'Water Supply & Leakage',
+        confidence: 0.94,
+        duplicateScore: 0.88,
+        fraudRiskScore: 18,
+        fraudRiskLevel: 'LOW',
+        explanation: 'Duplicate cluster candidate (88% match with GRV-2026-10045 at 40m radius).',
+        rawResult: {
+          fraudAssessment: {
+            riskScore: 18,
+            riskLevel: 'LOW',
+            flagReasons: ['Multiple nearby citizens reporting the same water main rupture.'],
+            recommendedAction: 'Consolidate dispatch with linked docket GRV-2026-10045.',
+          },
+        },
+      },
+      {
+        complaintId: complaint4.id,
+        modelProvider: 'Mock AI Engine (Academic Deterministic)',
+        modelVersion: 'v2.4-civic',
+        predictedCategory: 'Roads & Potholes',
+        confidence: 0.65,
+        duplicateScore: 0.08,
+        fraudRiskScore: 78,
+        fraudRiskLevel: 'HIGH',
+        explanation: 'Low confidence classification. Text contains keyboard-smash and test-input markers.',
+        rawResult: {
+          fraudAssessment: {
+            riskScore: 78,
+            riskLevel: 'HIGH',
+            flagReasons: [
+              'Repetitive character or keyboard-smash patterns detected in grievance text ("asdfghjk", "12345")',
+              'Vague or unverified address string ("Fake Address 999, Unknown Colony")',
+              'Generic stock-like evidence signature flagged for manual check',
+            ],
+            recommendedAction:
+              'Hold for manual department officer verification. Request high-resolution geo-tagged photo or on-site field inspection.',
+          },
+        },
+      },
+      {
+        complaintId: complaint5.id,
+        modelProvider: 'Mock AI Engine (Academic Deterministic)',
+        modelVersion: 'v2.4-civic',
+        predictedCategory: 'Streetlights & Electricity',
+        confidence: 0.93,
+        duplicateScore: 0.04,
+        fraudRiskScore: 15,
+        fraudRiskLevel: 'LOW',
+        explanation: 'Matched lighting failure markers ("streetlights", "dark") and routed to Electricity Authority.',
+        rawResult: {
+          fraudAssessment: {
+            riskScore: 15,
+            riskLevel: 'LOW',
+            flagReasons: ['No suspicious patterns detected. Standard grievance submission.'],
+            recommendedAction: 'Routine department processing. Evidence appears standard.',
+          },
+        },
+      },
+    ],
+  });
+
   // 6. Seed In-App Notifications
   console.log('Seeding Sample Notifications...');
   await prisma.notification.createMany({

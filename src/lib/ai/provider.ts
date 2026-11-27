@@ -1,28 +1,35 @@
-import { classifyComplaintDeterministic } from './classification';
+import { z } from 'zod';
+import { CATEGORY_RULES, classifyComplaintDeterministic } from './classification';
 import { IAIProvider } from './types';
 import { AIClassificationResult, DuplicateDetectionMatch, FraudRiskAssessment } from '@/types';
 
+const geminiResponseSchema = z.object({
+  predictedCategory: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+  explanation: z.string().min(1),
+  recommendedDepartmentCode: z.enum(['PWD', 'WATER', 'ELEC', 'HEALTH']),
+  suggestedPriority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
+});
+
 /**
  * Deterministic Mock AI Provider
- * Provides realistic, immediate, zero-cost AI inference for university demonstrations and testing.
+ * Provides immediate, zero-cost AI inference for demonstrations and testing.
  */
 export class MockAIProvider implements IAIProvider {
   name = 'Mock AI Engine (Academic Deterministic)';
   version = 'v2.4-civic';
 
-  async classify(title: string, description: string, imageUrl?: string): Promise<AIClassificationResult> {
-    // Uses the deterministic multi-keyword & contextual model
+  async classify(title: string, description: string, _imageUrl?: string): Promise<AIClassificationResult> {
     return classifyComplaintDeterministic(title, description);
   }
 
   async assessFraud(
     title: string,
     description: string,
-    categoryName: string,
-    imageUrls?: string[],
-    duplicateMatches: DuplicateDetectionMatch[] = []
+    _categoryName: string,
+    _imageUrls?: string[],
+    _duplicateMatches: DuplicateDetectionMatch[] = []
   ): Promise<FraudRiskAssessment> {
-    // The main fraud logic is handled in fraud-risk.ts, but provider can annotate
     let score = 12;
     const flagReasons: string[] = [];
 
@@ -38,14 +45,15 @@ export class MockAIProvider implements IAIProvider {
       flagReasons.push('Test / spam markers identified in text input');
     }
 
-    const riskLevel = score > 60 ? 'HIGH' : score > 30 ? 'MEDIUM' : 'LOW';
+    const highThreshold = Number(process.env.FRAUD_ALERT_THRESHOLD) || 65;
+    const riskLevel = score >= highThreshold ? 'HIGH' : score >= 35 ? 'MEDIUM' : 'LOW';
 
     return {
       riskScore: score,
       riskLevel,
       flagReasons: flagReasons.length > 0 ? flagReasons : ['Verified genuine submission pattern'],
       recommendedAction:
-        score > 60
+        score >= highThreshold
           ? 'Requires manual field officer verification before dispatch.'
           : 'Standard department workflow.',
       indicators: {
@@ -60,11 +68,11 @@ export class MockAIProvider implements IAIProvider {
 }
 
 /**
- * Live Google Gemini Vision Provider
- * Can be activated by providing GEMINI_API_KEY in .env
+ * Live Google Gemini Provider
+ * Activated when AI_PROVIDER="gemini" and GEMINI_API_KEY is configured in .env
  */
 export class GeminiAIProvider implements IAIProvider {
-  name = 'Google Gemini Multimodal';
+  name = 'Google Gemini';
   version = 'gemini-1.5-flash';
   private apiKey: string;
 
@@ -74,7 +82,6 @@ export class GeminiAIProvider implements IAIProvider {
 
   async classify(title: string, description: string, imageUrl?: string): Promise<AIClassificationResult> {
     if (!this.apiKey) {
-      // Graceful fallback to deterministic mock if key is missing
       const mock = new MockAIProvider();
       return mock.classify(title, description, imageUrl);
     }
@@ -101,6 +108,7 @@ Return a strict JSON response with:
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: 'application/json' },
           }),
+          signal: AbortSignal.timeout(10000),
         }
       );
 
@@ -111,14 +119,20 @@ Return a strict JSON response with:
       const data = await res.json();
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (text) {
-        const parsed = JSON.parse(text);
-        return {
-          predictedCategory: parsed.predictedCategory || 'Other Civic Issues',
-          confidence: parsed.confidence || 0.85,
-          explanation: parsed.explanation || 'Classified using Gemini Multimodal Model',
-          recommendedDepartmentCode: parsed.recommendedDepartmentCode || 'PWD',
-          suggestedPriority: parsed.suggestedPriority || 'MEDIUM',
-        };
+        const validated = geminiResponseSchema.safeParse(JSON.parse(text));
+        if (validated.success) {
+          const matchedRule = CATEGORY_RULES.find(
+            (r) => r.categoryName.toLowerCase() === validated.data.predictedCategory.toLowerCase()
+          );
+          return {
+            predictedCategory: validated.data.predictedCategory,
+            predictedCategoryCode: matchedRule?.categoryCode || 'OTHER',
+            confidence: Math.round(validated.data.confidence * 100) / 100,
+            explanation: validated.data.explanation,
+            recommendedDepartmentCode: validated.data.recommendedDepartmentCode,
+            suggestedPriority: validated.data.suggestedPriority,
+          };
+        }
       }
     } catch (err) {
       console.warn('Gemini API call failed, using deterministic fallback:', err);
@@ -135,7 +149,6 @@ Return a strict JSON response with:
     imageUrls?: string[],
     duplicateMatches: DuplicateDetectionMatch[] = []
   ): Promise<FraudRiskAssessment> {
-    // Default to the deterministic rule-based fraud assessor
     const mock = new MockAIProvider();
     return mock.assessFraud(title, description, categoryName, imageUrls, duplicateMatches);
   }

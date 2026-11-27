@@ -24,6 +24,12 @@ export default function RegisterPage() {
     setIsLoading(true);
     setError(null);
 
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters');
+      setIsLoading(false);
+      return;
+    }
+
     if (password !== confirmPassword) {
       setError('Passwords do not match');
       setIsLoading(false);
@@ -34,64 +40,66 @@ export default function RegisterPage() {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, phone, password }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim() || undefined, password }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Registration failed');
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Registration failed');
       }
 
       router.push('/citizen');
       router.refresh();
-    } catch (err: any) {
-      setError(err.message || 'An error occurred during registration');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'An error occurred during registration');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#fafafa]">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-gov-900 text-white shadow">
-            <Landmark className="h-6 w-6" />
+          <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-gov-900 text-white">
+            <Landmark className="h-5 w-5" strokeWidth={1.5} />
           </div>
-          <h2 className="text-2xl font-bold tracking-tight text-gov-900">
-            Citizen Registration
-          </h2>
-          <p className="text-xs text-slate-500">
-            Create an account to submit grievances and track redressal progress
+          <h1 className="text-2xl font-medium tracking-tight text-ink">
+            Citizen registration
+          </h1>
+          <p className="text-xs text-ink-secondary">
+            Create an account to submit grievances and track progress
           </p>
         </div>
 
-        <Card className="border-slate-200 shadow-md">
+        <Card>
           <CardHeader>
-            <CardTitle>Personal Information</CardTitle>
-            <CardDescription>All fields marked * are mandatory.</CardDescription>
+            <CardTitle>Personal information</CardTitle>
+            <CardDescription>Fields marked * are required</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {error && (
-              <Alert variant="danger" title="Registration Failed">
+              <Alert variant="danger" title="Registration failed">
                 {error}
               </Alert>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-3.5">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <Input
-                label="Full Name *"
+                label="Full name *"
                 type="text"
-                placeholder="e.g. Ramesh Chandra"
+                autoComplete="name"
+                placeholder="Ramesh Chandra"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
               />
 
               <Input
-                label="Email Address *"
+                label="Email address *"
                 type="email"
+                autoComplete="email"
                 placeholder="citizen@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -99,41 +107,46 @@ export default function RegisterPage() {
               />
 
               <Input
-                label="Mobile Phone (Optional)"
+                label="Mobile phone (optional)"
                 type="tel"
+                autoComplete="tel"
                 placeholder="+91 98765 43210"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
 
               <Input
-                label="Password (min 6 characters) *"
+                label="Password (minimum 6 characters) *"
                 type="password"
-                placeholder="••••••••"
+                autoComplete="new-password"
+                minLength={6}
+                placeholder="Enter password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
 
               <Input
-                label="Confirm Password *"
+                label="Confirm password *"
                 type="password"
-                placeholder="••••••••"
+                autoComplete="new-password"
+                minLength={6}
+                placeholder="Re-enter password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
               />
 
-              <Button type="submit" variant="primary" className="w-full mt-2" isLoading={isLoading}>
-                <UserPlus className="h-4 w-4 mr-2" />
-                Register Account
+              <Button type="submit" variant="primary" className="w-full" isLoading={isLoading}>
+                <UserPlus className="h-4 w-4" strokeWidth={1.5} />
+                <span>Create account</span>
               </Button>
             </form>
 
-            <div className="pt-2 text-center text-xs text-slate-500">
-              Already have an account?{' '}
-              <Link href="/login" className="text-gov-700 font-semibold hover:underline">
-                Sign in here
+            <div className="pt-2 text-center text-xs text-ink-secondary">
+              Already registered?{' '}
+              <Link href="/login" className="text-gov-900 font-medium hover:underline">
+                Sign in
               </Link>
             </div>
           </CardContent>

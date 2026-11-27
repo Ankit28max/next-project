@@ -1,23 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { AUTH_COOKIE_NAME, signSessionToken } from '@/lib/auth/session';
 import { logAuditEvent } from '@/lib/audit';
 
+export const dynamic = 'force-dynamic';
+
 const registerSchema = z.object({
-  name: z.string().min(2, 'Full name must be at least 2 characters'),
+  name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
   email: z.string().email('Invalid email address'),
   password: z
     .string()
     .min(6, 'Password must be at least 6 characters')
     .max(100),
-  phone: z.string().optional(),
+  phone: z.string().trim().max(30).optional(),
 });
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ success: false, error: 'Invalid JSON request body' }, { status: 400 });
+    }
+
     const result = registerSchema.safeParse(body);
 
     if (!result.success) {
@@ -30,7 +39,6 @@ export async function POST(req: NextRequest) {
     const { name, email, password, phone } = result.data;
     const normalizedEmail = email.toLowerCase().trim();
 
-    // Check if user already exists
     const existing = await prisma.user.findUnique({
       where: { email: normalizedEmail },
     });
@@ -44,17 +52,27 @@ export async function POST(req: NextRequest) {
 
     const passwordHash = await hashPassword(password);
 
-    const newUser = await prisma.user.create({
-      data: {
-        name,
-        email: normalizedEmail,
-        passwordHash,
-        phone: phone || null,
-        role: 'CITIZEN',
-      },
-    });
+    let newUser;
+    try {
+      newUser = await prisma.user.create({
+        data: {
+          name,
+          email: normalizedEmail,
+          passwordHash,
+          phone: phone || null,
+          role: 'CITIZEN',
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        return NextResponse.json(
+          { success: false, error: 'An account with this email already exists' },
+          { status: 409 }
+        );
+      }
+      throw err;
+    }
 
-    // Create session token
     const token = signSessionToken({
       userId: newUser.id,
       email: newUser.email,
@@ -72,17 +90,20 @@ export async function POST(req: NextRequest) {
       ipAddress: ip,
     });
 
-    const response = NextResponse.json({
-      success: true,
-      message: 'Citizen account created successfully',
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role,
+    const response = NextResponse.json(
+      {
+        success: true,
+        message: 'Citizen account created successfully',
+        user: {
+          id: newUser.id,
+          name: newUser.name,
+          email: newUser.email,
+          role: newUser.role,
+        },
+        redirectUrl: '/citizen',
       },
-      redirectUrl: '/citizen',
-    });
+      { status: 201 }
+    );
 
     response.cookies.set({
       name: AUTH_COOKIE_NAME,
@@ -95,7 +116,7 @@ export async function POST(req: NextRequest) {
     });
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Registration error:', error);
     return NextResponse.json(
       { success: false, error: 'Internal server error during registration' },

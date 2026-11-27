@@ -1,101 +1,98 @@
 import React from 'react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Brain, CheckCircle2, Database, Eye, Globe2, Landmark, Lock, Scale, Shield } from 'lucide-react';
+import { Brain, CheckCircle2, Eye, Lock, Scale, Shield } from 'lucide-react';
 
 export default function AboutPage() {
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      {/* Title */}
-      <div className="text-center space-y-3">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gov-100 text-gov-800 text-xs font-semibold">
-          <Landmark className="h-3.5 w-3.5" />
-          <span>System Architecture & University Project Overview</span>
+    <div className="flex-1 bg-paper text-ink py-12 lg:py-16">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+        {/* Title */}
+        <div className="max-w-2xl space-y-3">
+          <p className="font-mono text-xs text-ink-muted">System architecture</p>
+          <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-[-0.02em] leading-tight text-ink">
+            About the JanSetu municipal grievance registry
+          </h1>
+          <p className="text-sm sm:text-base text-ink-secondary leading-relaxed">
+            Built to reduce misrouting delays, duplicate field dispatches, and spam submissions in municipal civic governance through transparent, inspectable triage pipelines.
+          </p>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-gov-900">
-          About the Smart Grievance Redressal Portal
-        </h1>
-        <p className="max-w-2xl mx-auto text-sm text-slate-600 leading-relaxed">
-          An engineering solution designed to eliminate delays, duplicates, and fraud in civic grievance reporting through transparent, explainable multimodal AI.
-        </p>
-      </div>
 
-      {/* Project Objectives */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card className="border-slate-200">
-          <CardContent className="p-6 space-y-3">
-            <div className="flex items-center gap-2 text-gov-800 font-bold text-base">
-              <Scale className="h-5 w-5" />
-              <h3>The Civic Governance Challenge</h3>
+        {/* Problem & Solution */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="rounded-xl border border-black/[0.08] bg-paper-card p-6 space-y-4">
+            <div className="flex items-center gap-2 text-ink font-medium text-base">
+              <Scale className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+              <h2>The civic governance challenge</h2>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Municipal portals receive thousands of civic complaints weekly. Traditional systems suffer from three major bottlenecks:
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              Municipal portals receive hundreds of civic complaints each week. Traditional queues stall on three recurring bottlenecks:
             </p>
-            <ul className="space-y-2 text-xs text-slate-600 list-disc list-inside">
-              <li>Manual routing delays when citizens choose the wrong department.</li>
-              <li>Duplicate fatigue: Hundreds of independent citizens reporting the same pothole or water leak, causing fragmented officer response.</li>
-              <li>Spam, stock photos, and test submissions that drain municipal fieldwork resources.</li>
+            <ul className="space-y-2 text-sm text-ink-secondary list-disc list-inside leading-relaxed">
+              <li>Manual rerouting when citizens pick an incorrect department.</li>
+              <li>Duplicate fatigue when many residents report the same pothole or pipeline burst.</li>
+              <li>Spam, reused stock images, and test submissions draining field capacity.</li>
             </ul>
-          </CardContent>
-        </Card>
+          </div>
 
-        <Card className="border-slate-200">
-          <CardContent className="p-6 space-y-3">
-            <div className="flex items-center gap-2 text-emerald-800 font-bold text-base">
-              <CheckCircle2 className="h-5 w-5" />
-              <h3>Our Architectural Solution</h3>
+          <div className="rounded-xl border border-black/[0.08] bg-paper-card p-6 space-y-4">
+            <div className="flex items-center gap-2 text-ink font-medium text-base">
+              <CheckCircle2 className="h-4 w-4 text-emerald-700" strokeWidth={1.5} />
+              <h2>Architectural approach</h2>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              JanSetu introduces an automated three-pillar verification pipeline:
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              JanSetu processes every incoming docket through three inspectable stages:
             </p>
-            <ul className="space-y-2 text-xs text-slate-600 list-disc list-inside">
-              <li><strong>Taxonomy Classification:</strong> Analyzes text & photo semantics to determine priority and department jurisdiction.</li>
-              <li><strong>Multi-Signal Duplicate Clustering:</strong> Combines spatial Haversine distance, text similarity, and image hash signatures.</li>
-              <li><strong>Risk Assessment:</strong> Computes suspicious submission indicators for officer verification without automated penalization.</li>
+            <ul className="space-y-2 text-sm text-ink-secondary list-disc list-inside leading-relaxed">
+              <li><strong className="font-medium text-ink">Taxonomy classification:</strong> Maps descriptions and evidence to civic categories, priority levels, and departments.</li>
+              <li><strong className="font-medium text-ink">Multi-signal duplicate clustering:</strong> Combines Haversine proximity, token overlap, category agreement, and image hashes.</li>
+              <li><strong className="font-medium text-ink">Advisory risk scoring:</strong> Surfaces anomaly indicators for officer verification without automated citizen penalties.</li>
             </ul>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Ethical Safeguards */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
-        <h2 className="text-xl font-bold text-gov-900 flex items-center gap-2">
-          <Shield className="h-5 w-5 text-gov-700" />
-          <span>Ethics, Privacy & Academic Design Safeguards</span>
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs text-slate-600">
-          <div className="space-y-2">
-            <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
-              <Eye className="h-4 w-4 text-gov-600" /> Zero Facial Biometrics
-            </h4>
-            <p className="leading-relaxed">
-              The AI models only analyze civic infrastructure objects (roads, pipes, lights). We do not run facial recognition, infer personal demographics, or store biometric signatures.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
-              <Brain className="h-4 w-4 text-amber-600" /> Human-in-the-Loop
-            </h4>
-            <p className="leading-relaxed">
-              AI outputs (fraud risk scores, duplicate percentages) serve as advisory indicators for municipal officers. No complaint is automatically rejected or deleted by the algorithm.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
-              <Lock className="h-4 w-4 text-emerald-600" /> Data Privacy & Role Scoping
-            </h4>
-            <p className="leading-relaxed">
-              Citizens can only view their own grievances. Internal officer remarks and sensitive fraud telemetry are strictly scoped to department staff and administrators.
-            </p>
           </div>
         </div>
-      </div>
 
-      {/* Project Metadata */}
-      <div className="p-6 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 space-y-2">
-        <p className="font-semibold text-slate-800">Academic Project Submission Information:</p>
-        <p><strong>System:</strong> Smart Grievance Redressal & Fake Complaint Detection System (JanSetu)</p>
-        <p><strong>Stack:</strong> Next.js App Router (TypeScript), Prisma ORM, PostgreSQL, Tailwind CSS, Leaflet OpenStreetMap, Multimodal AI Engine</p>
-        <p><strong>Verification Mode:</strong> Dual Provider (Zero-Cost Deterministic Academic Provider & Google Gemini Multimodal Vision)</p>
+        {/* Ethical Safeguards */}
+        <div className="rounded-2xl border border-black/[0.08] bg-paper-card p-6 sm:p-8 space-y-6">
+          <h2 className="text-lg font-medium text-ink flex items-center gap-2">
+            <Shield className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+            <span>Ethics, privacy, and design safeguards</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-sm text-ink-secondary">
+            <div className="space-y-2">
+              <h3 className="font-medium text-ink flex items-center gap-2 text-sm">
+                <Eye className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+                <span>Zero facial biometrics</span>
+              </h3>
+              <p className="text-xs leading-relaxed">
+                Analysis focuses solely on civic infrastructure objects (roads, pipes, lights, sanitation). No facial recognition or demographic inference is performed.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <h3 className="font-medium text-ink flex items-center gap-2 text-sm">
+                <Brain className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+                <span>Human-in-the-loop review</span>
+              </h3>
+              <p className="text-xs leading-relaxed">
+                Fraud risk scores and duplicate correlations are strictly advisory. No complaint is ever deleted or rejected automatically by the pipeline.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <h3 className="font-medium text-ink flex items-center gap-2 text-sm">
+                <Lock className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+                <span>Role-scoped access</span>
+              </h3>
+              <p className="text-xs leading-relaxed">
+                Citizens view only their own filings and public progress updates. Internal officer notes and fraud telemetry remain restricted to authorized staff.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Technical Stack Summary */}
+        <div className="rounded-xl border border-black/[0.08] bg-paper-raised/60 p-6 text-xs text-ink-secondary space-y-2">
+          <p className="font-medium text-ink">Technical overview</p>
+          <p><strong className="font-medium text-ink">System:</strong> Smart Grievance Redressal &amp; Fake Complaint Detection System (JanSetu)</p>
+          <p><strong className="font-medium text-ink">Stack:</strong> Next.js App Router (TypeScript), Prisma ORM, PostgreSQL, Tailwind CSS, Leaflet &amp; OpenStreetMap</p>
+          <p><strong className="font-medium text-ink">AI providers:</strong> Zero-cost deterministic academic classifier &amp; optional Google Gemini provider</p>
+        </div>
       </div>
     </div>
   );

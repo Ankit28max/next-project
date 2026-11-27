@@ -35,6 +35,27 @@ describe('AI Complaint Classification Engine', () => {
     expect(result.recommendedDepartmentCode).toBe('ELEC');
   });
 
+  it('does not misclassify streetlight complaints mentioning a road name', () => {
+    const result = classifyComplaintDeterministic(
+      'Eight consecutive streetlights dark on Outer Ring Road Flyover',
+      'The streetlights along the 500-meter stretch of Outer Ring Road flyover are completely dark at night.'
+    );
+
+    expect(result.predictedCategory).toBe('Streetlights & Electricity');
+    expect(result.predictedCategoryCode).toBe('LIGHTING');
+    expect(result.recommendedDepartmentCode).toBe('ELEC');
+  });
+
+  it('uses whole-word matching and avoids false substring hits like tar in start', () => {
+    const result = classifyComplaintDeterministic(
+      'Garbage pileup near starting point of residential lane',
+      'Trash and dustbins have started overflowing with waste.'
+    );
+
+    expect(result.predictedCategory).toBe('Sanitation & Garbage');
+    expect(result.recommendedDepartmentCode).toBe('HEALTH');
+  });
+
   it('provides safe fallback for ambiguous phrasing', () => {
     const result = classifyComplaintDeterministic(
       'Miscellaneous issue in my colony',

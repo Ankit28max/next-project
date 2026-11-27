@@ -10,26 +10,24 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
     | 'success'
     | 'warning'
     | 'danger'
-    | 'info'
-    | 'purple';
+    | 'info';
 }
 
 export function Badge({ className, variant = 'default', ...props }: BadgeProps) {
   const variants = {
-    default: 'bg-slate-100 text-slate-800 border-slate-200',
-    secondary: 'bg-gov-100 text-gov-800 border-gov-200',
-    outline: 'border border-slate-300 text-slate-700 bg-transparent',
-    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    warning: 'bg-amber-50 text-amber-700 border-amber-200',
-    danger: 'bg-rose-50 text-rose-700 border-rose-200',
-    info: 'bg-blue-50 text-blue-700 border-blue-200',
-    purple: 'bg-purple-50 text-purple-700 border-purple-200',
+    default: 'bg-neutral-100 text-ink-secondary border-black/[0.08]',
+    secondary: 'bg-gov-50 text-gov-900 border-gov-200/80',
+    outline: 'border-black/15 text-ink-secondary bg-transparent',
+    success: 'bg-emerald-50/80 text-emerald-800 border-emerald-200/80',
+    warning: 'bg-amber-50/80 text-amber-800 border-amber-200/80',
+    danger: 'bg-red-50/80 text-red-800 border-red-200/80',
+    info: 'bg-gov-50/90 text-gov-800 border-gov-200/80',
   };
 
   return (
     <span
       className={cn(
-        'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border transition-colors',
+        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border',
         variants[variant],
         className
       )}
@@ -38,24 +36,60 @@ export function Badge({ className, variant = 'default', ...props }: BadgeProps) 
   );
 }
 
+const statusDotColor: Record<ComplaintStatus, string> = {
+  SUBMITTED: 'bg-neutral-400',
+  UNDER_REVIEW: 'bg-amber-600',
+  ASSIGNED: 'bg-gov-600',
+  IN_PROGRESS: 'bg-gov-800',
+  AWAITING_CITIZEN_RESPONSE: 'bg-amber-600',
+  RESOLVED: 'bg-emerald-600',
+  REJECTED: 'bg-red-600',
+  REOPENED: 'bg-amber-700',
+};
+
+/** Signature municipal case docket stamp */
+export function DocketStamp({
+  referenceNumber,
+  status,
+  className,
+}: {
+  referenceNumber: string;
+  status?: ComplaintStatus;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums text-ink bg-neutral-100/90 px-2 py-0.5 rounded-md border border-black/[0.08]',
+        className
+      )}
+    >
+      {status && <span className={cn('h-1.5 w-1.5 rounded-full flex-shrink-0', statusDotColor[status])} />}
+      <span>{referenceNumber}</span>
+    </span>
+  );
+}
+
 export function StatusBadge({ status }: { status: ComplaintStatus }) {
+  const dot = <span className={cn('h-1.5 w-1.5 rounded-full flex-shrink-0', statusDotColor[status] || 'bg-neutral-400')} />;
+
   switch (status) {
     case 'SUBMITTED':
-      return <Badge variant="secondary">Submitted</Badge>;
+      return <Badge variant="default">{dot}Submitted</Badge>;
     case 'UNDER_REVIEW':
-      return <Badge variant="warning">Under Review</Badge>;
+      return <Badge variant="warning">{dot}Under review</Badge>;
     case 'ASSIGNED':
-      return <Badge variant="info">Assigned</Badge>;
+      return <Badge variant="info">{dot}Assigned</Badge>;
     case 'IN_PROGRESS':
-      return <Badge variant="purple">In Progress</Badge>;
+      return <Badge variant="secondary">{dot}In progress</Badge>;
     case 'AWAITING_CITIZEN_RESPONSE':
-      return <Badge variant="warning">Action Needed</Badge>;
+      return <Badge variant="warning">{dot}Action needed</Badge>;
     case 'RESOLVED':
-      return <Badge variant="success">Resolved</Badge>;
+      return <Badge variant="success">{dot}Resolved</Badge>;
     case 'REJECTED':
-      return <Badge variant="danger">Rejected</Badge>;
+      return <Badge variant="danger">{dot}Rejected</Badge>;
     case 'REOPENED':
-      return <Badge variant="outline">Reopened</Badge>;
+      return <Badge variant="outline">{dot}Reopened</Badge>;
     default:
       return <Badge>{status}</Badge>;
   }
@@ -64,7 +98,7 @@ export function StatusBadge({ status }: { status: ComplaintStatus }) {
 export function PriorityBadge({ priority }: { priority: Priority }) {
   switch (priority) {
     case 'URGENT':
-      return <Badge variant="danger" className="font-semibold animate-pulse">Urgent</Badge>;
+      return <Badge variant="danger" className="font-medium">Urgent</Badge>;
     case 'HIGH':
       return <Badge variant="danger">High</Badge>;
     case 'MEDIUM':
@@ -82,20 +116,20 @@ export function FraudRiskBadge({ level, score }: { level?: FraudRiskLevel | null
   switch (level) {
     case 'HIGH':
       return (
-        <Badge variant="danger" className="bg-rose-100 text-rose-800 border-rose-300 font-semibold">
-          High Risk ({score ?? 0}%)
+        <Badge variant="danger" className="tabular-nums">
+          High risk ({score ?? 0}%)
         </Badge>
       );
     case 'MEDIUM':
       return (
-        <Badge variant="warning" className="bg-amber-100 text-amber-800 border-amber-300">
-          Medium Risk ({score ?? 0}%)
+        <Badge variant="warning" className="tabular-nums">
+          Medium risk ({score ?? 0}%)
         </Badge>
       );
     case 'LOW':
       return (
-        <Badge variant="success" className="bg-emerald-100 text-emerald-800 border-emerald-300">
-          Low Risk ({score ?? 0}%)
+        <Badge variant="success" className="tabular-nums">
+          Low risk ({score ?? 0}%)
         </Badge>
       );
     default:

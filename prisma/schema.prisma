@@ -53,7 +53,6 @@ model User {
   notifications        Notification[]
   auditLogs            AuditLog[]
 
-  @@index([email])
   @@index([role])
 }
 
@@ -70,8 +69,6 @@ model Department {
   complaints   Complaint[]
   categories   ComplaintCategory[]
   routingRules RoutingRule[]
-
-  @@index([code])
 }
 
 model OfficerProfile {
@@ -89,9 +86,7 @@ model OfficerProfile {
   department   Department  @relation(fields: [departmentId], references: [id])
   complaintsAssigned Complaint[]
 
-  @@index([userId])
   @@index([departmentId])
-  @@index([employeeId])
 }
 
 model ComplaintCategory {
@@ -108,8 +103,6 @@ model ComplaintCategory {
   defaultDepartment   Department?  @relation(fields: [defaultDepartmentId], references: [id])
   complaints          Complaint[]
   routingRules        RoutingRule[]
-
-  @@index([code])
 }
 
 model Complaint {
@@ -156,13 +149,13 @@ model Complaint {
   matchesAsTarget    ComplaintMatch[] @relation("TargetMatches")
   notifications      Notification[]
 
-  @@index([referenceNumber])
-  @@index([citizenId])
-  @@index([departmentId])
+  @@index([citizenId, createdAt])
+  @@index([departmentId, status])
   @@index([assignedOfficerId])
   @@index([status])
   @@index([priority])
   @@index([fraudRiskLevel])
+  @@index([latitude, longitude])
   @@index([createdAt])
 }
 
@@ -235,6 +228,7 @@ model ComplaintMatch {
   complaint          Complaint @relation("SourceMatches", fields: [complaintId], references: [id], onDelete: Cascade)
   matchedComplaint   Complaint @relation("TargetMatches", fields: [matchedComplaintId], references: [id], onDelete: Cascade)
 
+  @@unique([complaintId, matchedComplaintId])
   @@index([complaintId])
   @@index([matchedComplaintId])
 }
@@ -252,9 +246,8 @@ model Notification {
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   complaint   Complaint? @relation(fields: [complaintId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([userId, readAt, createdAt])
   @@index([complaintId])
-  @@index([readAt])
 }
 
 model AuditLog {

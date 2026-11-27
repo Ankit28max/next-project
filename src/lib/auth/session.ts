@@ -3,7 +3,19 @@ import { cookies } from 'next/headers';
 import { prisma } from '@/lib/db/prisma';
 import { AuthUser, Role } from '@/types';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'academic-demo-jwt-secret-key-super-secure-min-32-chars-2026';
+const DEV_FALLBACK_SECRET = 'academic-demo-jwt-secret-key-super-secure-min-32-chars-2026';
+
+function getJwtSecret(): string {
+  const configured = process.env.JWT_SECRET;
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable must be configured in production (min 16 chars)');
+  }
+  return DEV_FALLBACK_SECRET;
+}
+
 export const AUTH_COOKIE_NAME = 'grievance_session_token';
 
 export interface TokenPayload {
@@ -14,19 +26,21 @@ export interface TokenPayload {
 }
 
 export function signSessionToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+  const expiresIn = (process.env.JWT_EXPIRES_IN || '7d') as jwt.SignOptions['expiresIn'];
+  return jwt.sign(payload, getJwtSecret(), { algorithm: 'HS256', expiresIn });
 }
 
 export function verifySessionToken(token: string): TokenPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as TokenPayload;
-  } catch (error) {
+    return jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] }) as TokenPayload;
+  } catch {
     return null;
   }
 }
 
 /**
- * Retrieves the currently authenticated user from the request cookie session
+ * Retrieves the currently authenticated user from the request cookie session.
+ * Rejects deactivated officers automatically.
  */
 export async function getSessionUser(): Promise<AuthUser | null> {
   try {
@@ -50,6 +64,7 @@ export async function getSessionUser(): Promise<AuthUser | null> {
             id: true,
             departmentId: true,
             employeeId: true,
+            active: true,
             department: {
               select: {
                 id: true,
@@ -63,8 +78,14 @@ export async function getSessionUser(): Promise<AuthUser | null> {
     });
 
     if (!user) return null;
+
+    // Deactivated officers cannot authenticate or access protected resources
+    if (user.role === 'OFFICER' && (!user.officerProfile || !user.officerProfile.active)) {
+      return null;
+    }
+
     return user as AuthUser;
-  } catch (err) {
+  } catch {
     return null;
   }
 }

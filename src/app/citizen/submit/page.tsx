@@ -1,38 +1,31 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { Alert } from '@/components/ui/alert';
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  BrainCircuit,
   Camera,
   CheckCircle2,
-  FileCheck,
-  FileText,
-  MapPin,
-  Sparkles,
+  Send,
   UploadCloud,
   X,
 } from 'lucide-react';
 
-// Dynamically import Leaflet location picker to prevent SSR errors
 const LeafletLocationPicker = dynamic(
   () => import('@/components/maps/LeafletLocationPicker'),
   {
     ssr: false,
     loading: () => (
-      <div className="h-64 w-full rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-xs text-slate-400 animate-pulse">
-        Loading Interactive Map...
+      <div className="h-64 w-full rounded-xl bg-neutral-100 border border-black/[0.08] flex items-center justify-center text-xs text-ink-muted">
+        Loading interactive map…
       </div>
     ),
   }
@@ -47,7 +40,7 @@ interface UploadedImageItem {
 }
 
 export default function SubmitGrievancePage() {
-  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Wizard Steps: 1: Details, 2: Evidence, 3: Location, 4: Review
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -59,8 +52,9 @@ export default function SubmitGrievancePage() {
   const [urgencyDeclared, setUrgencyDeclared] = useState(false);
   const [images, setImages] = useState<UploadedImageItem[]>([]);
   const [address, setAddress] = useState('');
+  const [addressManuallyEdited, setAddressManuallyEdited] = useState(false);
   const [latitude, setLatitude] = useState<number>(28.6139);
-  const [longitude, setLongitude] = useState<number>(77.2090);
+  const [longitude, setLongitude] = useState<number>(77.209);
   const [consentGiven, setConsentGiven] = useState(true);
 
   // Dynamic Options
@@ -69,30 +63,32 @@ export default function SubmitGrievancePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Successful submission result
   const [submissionResult, setSubmissionResult] = useState<{
     referenceNumber: string;
     id: string;
-    aiSummary?: any;
+    aiSummary?: {
+      category?: string;
+      department?: string;
+      priority?: string;
+      confidence?: number;
+    };
   } | null>(null);
 
-  // Fetch categories on mount
   useEffect(() => {
     async function loadCategories() {
       try {
         const res = await fetch('/api/categories');
-        const data = await res.json();
-        if (data.success && data.data?.categories) {
+        const data = await res.json().catch(() => null);
+        if (data?.success && data.data?.categories) {
           setCategories(data.data.categories);
         }
-      } catch (err) {
+      } catch {
         console.error('Failed to load categories');
       }
     }
     loadCategories();
   }, []);
 
-  // Image upload handler
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -110,16 +106,18 @@ export default function SubmitGrievancePage() {
         body: formData,
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to upload image');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to upload image');
       }
 
       setImages((prev) => [...prev, data.data]);
-    } catch (err: any) {
-      setError(err.message || 'Image upload failed. Please try a different photo.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Image upload failed. Please try another photo.');
     } finally {
       setIsUploading(false);
+      // Reset file input so the same file can be re-selected after removal
+      e.target.value = '';
     }
   };
 
@@ -130,18 +128,21 @@ export default function SubmitGrievancePage() {
   const handleNext = () => {
     setError(null);
     if (currentStep === 1) {
-      if (!title.trim() || title.length < 5) {
-        setError('Please enter a descriptive grievance title (min 5 characters)');
+      const trimmedTitle = title.trim();
+      const trimmedDesc = description.trim();
+      if (trimmedTitle.length < 5 || trimmedTitle.length > 150) {
+        setError('Enter a grievance title between 5 and 150 characters');
         return;
       }
-      if (!description.trim() || description.length < 15) {
-        setError('Please provide sufficient description details (min 15 characters)');
+      if (trimmedDesc.length < 15 || trimmedDesc.length > 3000) {
+        setError('Enter a description between 15 and 3,000 characters');
         return;
       }
     }
     if (currentStep === 3) {
-      if (!address.trim()) {
-        setError('Please provide a valid street address or landmark');
+      const trimmedAddr = address.trim();
+      if (trimmedAddr.length < 5 || trimmedAddr.length > 500) {
+        setError('Enter a street address or landmark (minimum 5 characters)');
         return;
       }
     }
@@ -159,10 +160,10 @@ export default function SubmitGrievancePage() {
 
     try {
       const payload = {
-        title,
-        description,
+        title: title.trim(),
+        description: description.trim(),
         categoryId: categoryId || undefined,
-        address,
+        address: address.trim(),
         latitude,
         longitude,
         urgencyDeclared,
@@ -176,9 +177,9 @@ export default function SubmitGrievancePage() {
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to register grievance');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to register grievance');
       }
 
       setSubmissionResult({
@@ -186,86 +187,86 @@ export default function SubmitGrievancePage() {
         id: data.data.id,
         aiSummary: data.data.aiSummary,
       });
-    } catch (err: any) {
-      setError(err.message || 'Failed to process grievance submission');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to process grievance submission');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Confirmation view upon success
   if (submissionResult) {
     return (
-      <div className="max-w-2xl mx-auto py-8 space-y-6">
-        <Card className="border-emerald-200 bg-white shadow-md text-center">
-          <CardContent className="p-8 space-y-6">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-              <CheckCircle2 className="h-10 w-10" />
-            </div>
+      <div className="max-w-2xl mx-auto py-8">
+        <Card className="p-8 text-center space-y-6">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <CheckCircle2 className="h-6 w-6" strokeWidth={1.5} />
+          </div>
 
-            <div className="space-y-2">
-              <h2 className="text-2xl font-extrabold text-gov-900">
-                Grievance Registered Successfully!
-              </h2>
-              <p className="text-xs text-slate-500">
-                Your complaint has been logged into the municipal grievance redressal system.
-              </p>
-            </div>
+          <div className="space-y-1.5">
+            <h1 className="text-2xl font-medium text-ink">
+              Grievance registered
+            </h1>
+            <p className="text-xs text-ink-secondary">
+              Your docket has been logged and routed to the responsible municipal department.
+            </p>
+          </div>
 
-            {/* Reference Number Banner */}
-            <div className="bg-gov-50 border-2 border-dashed border-gov-300 p-4 rounded-xl space-y-1">
-              <span className="text-xs text-gov-700 font-semibold uppercase tracking-wider block">
-                Official Grievance Reference ID
-              </span>
-              <span className="font-mono text-2xl sm:text-3xl font-extrabold text-gov-900">
-                {submissionResult.referenceNumber}
-              </span>
-              <p className="text-[11px] text-slate-400">
-                Please save this reference number for all future correspondence.
-              </p>
-            </div>
+          <div className="bg-neutral-50 border border-dashed border-black/15 p-5 rounded-xl space-y-1">
+            <span className="text-xs text-ink-muted block">
+              Case reference number
+            </span>
+            <span className="font-mono text-2xl sm:text-3xl font-medium tabular-nums text-ink block">
+              {submissionResult.referenceNumber}
+            </span>
+            <p className="text-xs text-ink-muted">
+              Keep this code to track progress publicly or in your portal.
+            </p>
+          </div>
 
-            {/* AI Processing Report Callout */}
-            {submissionResult.aiSummary && (
-              <div className="text-left bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
-                <div className="flex items-center gap-1.5 text-gov-800 font-bold">
-                  <Sparkles className="h-4 w-4 text-amber-500" />
-                  <span>Automated AI Pipeline Summary</span>
+          {submissionResult.aiSummary && (
+            <div className="text-left bg-neutral-50 p-4 rounded-xl border border-black/[0.08] space-y-3 text-xs">
+              <p className="font-medium text-ink">Routing summary</p>
+              <dl className="grid grid-cols-2 gap-3 text-ink-secondary">
+                <div>
+                  <dt className="text-ink-muted">Predicted category</dt>
+                  <dd className="font-medium text-ink mt-0.5">{submissionResult.aiSummary.category}</dd>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-slate-600">
-                  <div>
-                    <span className="font-semibold block">Predicted Category:</span>
-                    <span>{submissionResult.aiSummary.category}</span>
-                  </div>
-                  <div>
-                    <span className="font-semibold block">Routed Department:</span>
-                    <span>{submissionResult.aiSummary.department || 'Under Triage'}</span>
-                  </div>
-                  <div>
-                    <span className="font-semibold block">Suggested Priority:</span>
-                    <span>{submissionResult.aiSummary.priority}</span>
-                  </div>
-                  <div>
-                    <span className="font-semibold block">Classification Confidence:</span>
-                    <span>{Math.round(submissionResult.aiSummary.confidence * 100)}%</span>
-                  </div>
+                <div>
+                  <dt className="text-ink-muted">Assigned department</dt>
+                  <dd className="font-medium text-ink mt-0.5">
+                    {submissionResult.aiSummary.department || 'Under triage'}
+                  </dd>
                 </div>
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-              <Link href={`/citizen/complaints/${submissionResult.id}`} className="w-full sm:w-auto">
-                <Button variant="primary" className="w-full">
-                  Track Live Redressal Status
-                </Button>
-              </Link>
-              <Link href="/citizen" className="w-full sm:w-auto">
-                <Button variant="outline" className="w-full">
-                  Return to Dashboard
-                </Button>
-              </Link>
+                <div>
+                  <dt className="text-ink-muted">Initial priority</dt>
+                  <dd className="font-medium text-ink mt-0.5">{submissionResult.aiSummary.priority}</dd>
+                </div>
+                {submissionResult.aiSummary.confidence != null && (
+                  <div>
+                    <dt className="text-ink-muted">Classifier confidence</dt>
+                    <dd className="font-mono tabular-nums font-medium text-ink mt-0.5">
+                      {Math.round(submissionResult.aiSummary.confidence * 100)}%
+                    </dd>
+                  </div>
+                )}
+              </dl>
             </div>
-          </CardContent>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <Link
+              href={`/citizen/complaints/${submissionResult.id}`}
+              className={buttonVariants({ variant: 'primary', size: 'md', className: 'w-full sm:w-auto' })}
+            >
+              View docket status
+            </Link>
+            <Link
+              href="/citizen"
+              className={buttonVariants({ variant: 'outline', size: 'md', className: 'w-full sm:w-auto' })}
+            >
+              Return to overview
+            </Link>
+          </div>
         </Card>
       </div>
     );
@@ -275,28 +276,28 @@ export default function SubmitGrievancePage() {
     <div className="max-w-3xl mx-auto space-y-6">
       {/* Wizard Header */}
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-gov-900">File a Public Civic Grievance</h1>
-        <p className="text-xs text-slate-500">
-          Step {currentStep} of 4: Provide accurate incident details, photos, and location coordinates.
+        <h1 className="text-2xl font-medium tracking-tight text-ink">File a civic grievance</h1>
+        <p className="text-xs text-ink-secondary">
+          Step {currentStep} of 4 · Provide incident details, photos, and location coordinates
         </p>
       </div>
 
       {/* Step Indicators */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
-          { step: 1, label: '1. Incident Details' },
-          { step: 2, label: '2. Photo Evidence' },
-          { step: 3, label: '3. Map Location' },
-          { step: 4, label: '4. Review & Submit' },
+          { step: 1, label: '1. Details' },
+          { step: 2, label: '2. Evidence' },
+          { step: 3, label: '3. Location' },
+          { step: 4, label: '4. Review' },
         ].map((item) => (
           <div
             key={item.step}
-            className={`p-2.5 rounded-lg text-center text-xs font-semibold border transition-all ${
+            className={`px-3 py-2 rounded-lg text-center text-xs font-medium border transition-colors duration-150 ${
               currentStep === item.step
-                ? 'bg-gov-900 text-white border-gov-900 shadow-xs'
+                ? 'bg-gov-900 text-white border-gov-900'
                 : currentStep > item.step
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-white text-slate-400 border-slate-200'
+                ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                : 'bg-white text-ink-muted border-black/[0.08]'
             }`}
           >
             {item.label}
@@ -305,35 +306,36 @@ export default function SubmitGrievancePage() {
       </div>
 
       {error && (
-        <Alert variant="danger" title="Please check inputs">
+        <Alert variant="danger" title="Check your input">
           {error}
         </Alert>
       )}
 
       {/* Step 1: Details */}
       {currentStep === 1 && (
-        <Card className="border-slate-200 shadow-xs">
+        <Card>
           <CardHeader>
-            <CardTitle>Grievance Information</CardTitle>
+            <CardTitle>Incident details</CardTitle>
             <CardDescription>
-              Describe the problem clearly. The AI system will classify your category and assign appropriate officers.
+              Describe the problem clearly so the routing engine assigns the right department
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <Input
-              label="Complaint Title *"
-              placeholder="e.g. Hazardous pothole near Sector 14 Metro Station"
+              label="Complaint title *"
+              placeholder="Hazardous pothole near Sector 14 Metro Station"
+              maxLength={150}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
             />
 
             <Select
-              label="Civic Category (Optional - AI will automatically verify)"
+              label="Civic category (optional)"
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
             >
-              <option value="">Let AI automatically detect category</option>
+              <option value="">Detect category automatically</option>
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.name}
@@ -342,23 +344,24 @@ export default function SubmitGrievancePage() {
             </Select>
 
             <Textarea
-              label="Detailed Description *"
-              placeholder="Provide exact situational details: How long has this issue existed? Is there immediate hazard to traffic or pedestrians?"
+              label="Detailed description *"
+              placeholder="Describe how long the issue has existed and any risk to traffic, pedestrians, or public health"
               rows={5}
+              maxLength={3000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               required
             />
 
-            <label className="flex items-center gap-2 cursor-pointer p-3 rounded-lg border border-slate-200 hover:bg-slate-50">
+            <label className="flex items-start gap-2.5 cursor-pointer p-3 rounded-lg border border-black/[0.08] bg-neutral-50/70 hover:bg-neutral-50 transition-colors">
               <input
                 type="checkbox"
                 checked={urgencyDeclared}
                 onChange={(e) => setUrgencyDeclared(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-gov-800 focus:ring-gov-700"
+                className="mt-0.5 h-4 w-4 rounded border-black/20 text-gov-900"
               />
-              <span className="text-xs text-slate-700 font-medium">
-                Mark as High Urgency (Immediate risk to public health or life safety)
+              <span className="text-xs text-ink-secondary leading-relaxed">
+                Mark as high urgency (immediate risk to public safety, utilities, or health)
               </span>
             </label>
           </CardContent>
@@ -367,71 +370,72 @@ export default function SubmitGrievancePage() {
 
       {/* Step 2: Evidence */}
       {currentStep === 2 && (
-        <Card className="border-slate-200 shadow-xs">
+        <Card>
           <CardHeader>
-            <CardTitle>Supporting Photo Evidence</CardTitle>
+            <CardTitle>Supporting photo evidence</CardTitle>
             <CardDescription>
-              Upload clear photographs of the site. Images are checked for perceptual uniqueness and relevance.
+              Upload site photographs (JPEG, PNG, or WebP up to 5 MB)
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Upload Box */}
-            <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-gov-500 transition-colors bg-slate-50/50">
-              <UploadCloud className="mx-auto h-10 w-10 text-slate-400 mb-2" />
-              <p className="text-sm font-semibold text-slate-700">
-                Click to upload incident photograph
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Supported formats: JPEG, PNG, WebP (Max 5MB)
-              </p>
+            <div className="border border-dashed border-black/20 rounded-xl p-6 text-center bg-neutral-50/60 space-y-3">
+              <UploadCloud className="mx-auto h-8 w-8 text-ink-muted" strokeWidth={1.5} />
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-ink">
+                  Upload incident photograph
+                </p>
+                <p className="text-xs text-ink-muted">
+                  JPEG, PNG, or WebP · Maximum 5 MB per file
+                </p>
+              </div>
 
-              <label className="mt-4 inline-block">
+              <div>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   isLoading={isUploading}
-                  onClick={() => document.getElementById('file-input')?.click()}
+                  onClick={() => fileInputRef.current?.click()}
                 >
-                  <Camera className="h-4 w-4 mr-1.5" />
-                  Select Photo
+                  <Camera className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+                  <span>Select photo</span>
                 </Button>
                 <input
-                  id="file-input"
+                  ref={fileInputRef}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   onChange={handleFileUpload}
                 />
-              </label>
+              </div>
             </div>
 
-            {/* Uploaded Images List */}
             {images.length > 0 && (
               <div className="space-y-2">
-                <span className="text-xs font-semibold text-slate-700 block">
-                  Uploaded Evidence ({images.length}):
+                <span className="text-xs font-medium text-ink block">
+                  Attached photos ({images.length})
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {images.map((img, idx) => (
                     <div
-                      key={idx}
-                      className="relative rounded-lg border border-slate-200 overflow-hidden bg-white group shadow-xs"
+                      key={`${img.storageUrl}-${idx}`}
+                      className="relative rounded-lg border border-black/[0.08] overflow-hidden bg-white"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={img.storageUrl}
-                        alt="Evidence preview"
+                        alt={img.fileName}
                         className="h-28 w-full object-cover"
                       />
                       <button
                         type="button"
+                        aria-label={`Remove ${img.fileName}`}
                         onClick={() => removeImage(idx)}
-                        className="absolute top-1.5 right-1.5 bg-black/70 hover:bg-black text-white p-1 rounded-full transition-colors"
+                        className="absolute top-1.5 right-1.5 bg-black/75 hover:bg-black text-white p-1 rounded-full transition-colors"
                       >
                         <X className="h-3 w-3" />
                       </button>
-                      <div className="p-1.5 text-[10px] text-slate-600 truncate bg-white">
+                      <div className="px-2 py-1.5 text-xs text-ink-secondary truncate bg-white border-t border-black/[0.06]">
                         {img.fileName}
                       </div>
                     </div>
@@ -445,11 +449,11 @@ export default function SubmitGrievancePage() {
 
       {/* Step 3: Location */}
       {currentStep === 3 && (
-        <Card className="border-slate-200 shadow-xs">
+        <Card>
           <CardHeader>
-            <CardTitle>Incident Geographic Location</CardTitle>
+            <CardTitle>Incident location</CardTitle>
             <CardDescription>
-              Drop a pin on the OpenStreetMap or use GPS coordinates. This enables geographic duplicate detection.
+              Place a map pin or use GPS so nearby duplicate reports can be grouped accurately
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -459,18 +463,22 @@ export default function SubmitGrievancePage() {
               onLocationSelect={(lat, lng, resolvedAddr) => {
                 setLatitude(lat);
                 setLongitude(lng);
-                if (resolvedAddr) {
+                if (resolvedAddr && (!addressManuallyEdited || !address.trim())) {
                   setAddress(resolvedAddr);
                 }
               }}
             />
 
             <Input
-              label="Street Address / Landmark Details *"
-              placeholder="e.g. Near Shop 12, Main Central Market, Sector 4"
+              label="Street address or landmark *"
+              placeholder="Near Shop 12, Main Central Market, Sector 4"
+              maxLength={500}
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              helperText="You can refine the auto-resolved address manually."
+              onChange={(e) => {
+                setAddress(e.target.value);
+                setAddressManuallyEdited(true);
+              }}
+              helperText="Minimum 5 characters. Refining the street landmark helps field teams locate the site."
               required
             />
           </CardContent>
@@ -479,59 +487,59 @@ export default function SubmitGrievancePage() {
 
       {/* Step 4: Review & Submit */}
       {currentStep === 4 && (
-        <Card className="border-slate-200 shadow-xs">
+        <Card>
           <CardHeader>
-            <CardTitle>Review & Consent Confirmation</CardTitle>
+            <CardTitle>Review and submit</CardTitle>
             <CardDescription>
-              Please verify all entered parameters before dispatching to the AI classification pipeline.
+              Verify your docket details before submitting to the municipal registry
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3 text-xs">
+            <div className="rounded-xl border border-black/[0.08] bg-neutral-50/70 p-4 space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <span className="font-semibold text-slate-500 block">Title:</span>
-                  <span className="font-bold text-slate-900 text-sm">{title}</span>
+                  <span className="text-ink-muted block">Title</span>
+                  <span className="font-medium text-ink text-sm">{title.trim()}</span>
                 </div>
                 <div>
-                  <span className="font-semibold text-slate-500 block">Urgency Level:</span>
-                  <span className={urgencyDeclared ? 'text-rose-600 font-bold' : 'text-slate-700'}>
-                    {urgencyDeclared ? 'Declared Urgent / Critical' : 'Standard Routine'}
+                  <span className="text-ink-muted block">Urgency</span>
+                  <span className={urgencyDeclared ? 'text-red-700 font-medium' : 'text-ink'}>
+                    {urgencyDeclared ? 'Declared urgent' : 'Standard'}
                   </span>
                 </div>
               </div>
 
               <div>
-                <span className="font-semibold text-slate-500 block">Description:</span>
-                <p className="text-slate-800 leading-relaxed mt-0.5">{description}</p>
+                <span className="text-ink-muted block">Description</span>
+                <p className="text-ink leading-relaxed mt-0.5">{description.trim()}</p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-black/[0.06]">
                 <div>
-                  <span className="font-semibold text-slate-500 block">Address:</span>
-                  <span className="text-slate-800">{address}</span>
+                  <span className="text-ink-muted block">Address</span>
+                  <span className="text-ink">{address.trim()}</span>
                 </div>
                 <div>
-                  <span className="font-semibold text-slate-500 block">GPS Coordinates:</span>
-                  <span className="font-mono text-slate-800">
+                  <span className="text-ink-muted block">Coordinates</span>
+                  <span className="font-mono tabular-nums text-ink">
                     {latitude.toFixed(5)}, {longitude.toFixed(5)}
                   </span>
                 </div>
               </div>
 
               {images.length > 0 && (
-                <div className="pt-2 border-t border-slate-200">
-                  <span className="font-semibold text-slate-500 block mb-1">
-                    Attached Evidence ({images.length} file):
+                <div className="pt-3 border-t border-black/[0.06]">
+                  <span className="text-ink-muted block mb-1.5">
+                    Attached evidence ({images.length})
                   </span>
                   <div className="flex gap-2">
                     {images.map((img, i) => (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        key={i}
+                        key={`${img.storageUrl}-${i}`}
                         src={img.storageUrl}
-                        alt="Thumb"
-                        className="h-12 w-12 object-cover rounded border border-slate-300"
+                        alt={img.fileName}
+                        className="h-12 w-12 object-cover rounded border border-black/10"
                       />
                     ))}
                   </div>
@@ -539,17 +547,16 @@ export default function SubmitGrievancePage() {
               )}
             </div>
 
-            {/* Legal Consent */}
-            <label className="flex items-start gap-2.5 cursor-pointer p-3 rounded-lg border border-slate-200 bg-white">
+            <label className="flex items-start gap-2.5 cursor-pointer p-3.5 rounded-lg border border-black/[0.08] bg-white">
               <input
                 type="checkbox"
                 checked={consentGiven}
                 onChange={(e) => setConsentGiven(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-gov-800 focus:ring-gov-700 mt-0.5"
+                className="h-4 w-4 rounded border-black/20 text-gov-900 mt-0.5"
                 required
               />
-              <span className="text-xs text-slate-600 leading-relaxed">
-                I hereby declare that the information provided is genuine and truthful to the best of my knowledge. I understand that submitting deliberately fabricated claims or copyrighted stock photos will be flagged by the automated risk assessment engine.
+              <span className="text-xs text-ink-secondary leading-relaxed">
+                I confirm that this report is accurate to the best of my knowledge. Reused photos or spam patterns may be flagged for manual officer verification.
               </span>
             </label>
           </CardContent>
@@ -560,7 +567,8 @@ export default function SubmitGrievancePage() {
       <div className="flex items-center justify-between pt-2">
         {currentStep > 1 ? (
           <Button type="button" variant="outline" onClick={handleBack}>
-            <ArrowLeft className="h-4 w-4 mr-1.5" /> Back
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
+            <span>Back</span>
           </Button>
         ) : (
           <div />
@@ -568,18 +576,19 @@ export default function SubmitGrievancePage() {
 
         {currentStep < 4 ? (
           <Button type="button" variant="primary" onClick={handleNext}>
-            Continue <ArrowRight className="h-4 w-4 ml-1.5" />
+            <span>Continue</span>
+            <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
           </Button>
         ) : (
           <Button
             type="button"
-            variant="success"
+            variant="primary"
             onClick={handleSubmitGrievance}
             isLoading={isSubmitting}
             disabled={!consentGiven}
           >
-            <Sparkles className="h-4 w-4 mr-1.5" />
-            Submit & Run AI Redressal
+            <Send className="h-4 w-4" strokeWidth={1.5} />
+            <span>Submit grievance</span>
           </Button>
         )}
       </div>

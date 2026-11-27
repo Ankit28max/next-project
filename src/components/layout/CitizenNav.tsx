@@ -11,16 +11,16 @@ export function CitizenNav() {
 
   const navItems = [
     { label: 'Overview', href: '/citizen', icon: LayoutDashboard },
-    { label: 'File Grievance', href: '/citizen/submit', icon: FilePlus2, highlight: true },
-    { label: 'My Grievances', href: '/citizen/complaints', icon: ListFilter },
+    { label: 'File grievance', href: '/citizen/submit', icon: FilePlus2 },
+    { label: 'My grievances', href: '/citizen/complaints', icon: ListFilter },
     { label: 'Notifications', href: '/citizen/notifications', icon: Bell },
     { label: 'Profile', href: '/citizen/profile', icon: User },
   ];
 
   return (
-    <div className="bg-white border-b border-slate-200">
+    <div className="bg-white border-b border-black/[0.08]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-2 overflow-x-auto py-2.5">
+        <nav aria-label="Citizen workspace" className="flex items-center gap-1 overflow-x-auto py-2">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -33,20 +33,18 @@ export function CitizenNav() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all',
+                  'flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors duration-150',
                   isActive
-                    ? 'bg-gov-900 text-white shadow-xs'
-                    : item.highlight
-                    ? 'bg-gov-50 text-gov-800 border border-gov-300 hover:bg-gov-100'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-gov-900 text-white'
+                    : 'text-ink-secondary hover:text-ink hover:bg-black/[0.04]'
                 )}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-4 w-4 flex-shrink-0" strokeWidth={1.5} />
                 <span>{item.label}</span>
               </Link>
             );
           })}
-        </div>
+        </nav>
       </div>
     </div>
   );

@@ -9,12 +9,13 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   ({ className, label, error, helperText, id, children, ...props }, ref) => {
-    const inputId = id || React.useId();
+    const generatedId = React.useId();
+    const inputId = id || generatedId;
 
     return (
       <div className="w-full space-y-1.5">
         {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-slate-700">
+          <label htmlFor={inputId} className="block text-sm font-medium text-ink">
             {label}
           </label>
         )}
@@ -22,16 +23,16 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           id={inputId}
           ref={ref}
           className={cn(
-            'flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-gov-700 focus:border-gov-700 disabled:cursor-not-allowed disabled:bg-slate-50 transition-colors',
-            error && 'border-red-500 focus:ring-red-500 focus:border-red-500',
+            'flex h-10 w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-700/30 focus-visible:border-gov-700 disabled:cursor-not-allowed disabled:bg-neutral-50 transition-colors duration-150',
+            error && 'border-red-500 focus-visible:ring-red-500/30 focus-visible:border-red-600',
             className
           )}
           {...props}
         >
           {children}
         </select>
-        {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
-        {helperText && !error && <p className="text-xs text-slate-500 mt-1">{helperText}</p>}
+        {error && <p className="text-xs text-red-700 mt-1">{error}</p>}
+        {helperText && !error && <p className="text-xs text-ink-muted mt-1">{helperText}</p>}
       </div>
     );
   }

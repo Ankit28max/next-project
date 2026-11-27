@@ -1,10 +1,51 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth/session';
-import { generateSimpleHash } from '@/lib/utils';
-import fs from 'fs';
+import crypto from 'crypto';
+import fs from 'fs/promises';
 import path from 'path';
 
 export const dynamic = 'force-dynamic';
+
+type DetectedImageType = {
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  extension: '.jpg' | '.png' | '.webp';
+};
+
+/**
+ * Verifies actual image file signature (magic bytes) rather than trusting client headers or filenames.
+ */
+function detectImageType(buffer: Buffer): DetectedImageType | null {
+  if (buffer.length < 12) return null;
+
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { mimeType: 'image/jpeg', extension: '.jpg' };
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return { mimeType: 'image/png', extension: '.png' };
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mimeType: 'image/webp', extension: '.webp' };
+  }
+
+  return null;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,20 +61,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'No file provided' }, { status: 400 });
     }
 
-    // Validation: Max 5MB
-    const MAX_SIZE = 5 * 1024 * 1024;
-    if (file.size > MAX_SIZE) {
+    const maxMb = Number(process.env.MAX_UPLOAD_SIZE_MB) || 5;
+    const maxSize = maxMb * 1024 * 1024;
+    if (file.size === 0 || file.size > maxSize) {
       return NextResponse.json(
-        { success: false, error: 'File size exceeds maximum allowed limit of 5MB' },
-        { status: 400 }
-      );
-    }
-
-    // Validation: Allowed MIME types
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-    if (!allowedTypes.includes(file.type)) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid file format. Only JPEG, PNG and WebP images are allowed.' },
+        { success: false, error: `File size must be between 1 byte and ${maxMb}MB` },
         { status: 400 }
       );
     }
@@ -41,35 +73,43 @@ export async function POST(req: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // Compute perceptual/content hash from image bytes
-    const baseHash = generateSimpleHash(buffer.subarray(0, 1024).toString('base64') + file.size);
-    const imageHash = `imghash-${baseHash}-${file.size}`;
-
-    // Target upload folder in public
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads');
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
+    // Strictly verify file magic bytes and derive safe extension/MIME from actual content
+    const detected = detectImageType(buffer);
+    if (!detected) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid image file. Only genuine JPEG, PNG, and WebP images are allowed.' },
+        { status: 400 }
+      );
     }
 
-    const extension = path.extname(file.name) || '.jpg';
-    const uniqueFileName = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}${extension}`;
+    // Full-buffer SHA-256 digest for reliable duplicate and reused-evidence detection
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    const imageHash = `sha256-${sha256.slice(0, 32)}`;
+
+    const uploadDir = path.join(process.cwd(), 'public', 'uploads');
+    await fs.mkdir(uploadDir, { recursive: true });
+
+    const uniqueFileName = `${crypto.randomUUID()}${detected.extension}`;
     const filePath = path.join(uploadDir, uniqueFileName);
+    await fs.writeFile(filePath, buffer);
 
-    fs.writeFileSync(filePath, buffer);
-
+    const safeOriginalName = path.basename(file.name).replace(/[^\w.\- ]/g, '_').slice(0, 120);
     const storageUrl = `/uploads/${uniqueFileName}`;
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        storageUrl,
-        fileName: file.name,
-        mimeType: file.type,
-        fileSize: file.size,
-        imageHash,
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          storageUrl,
+          fileName: safeOriginalName || uniqueFileName,
+          mimeType: detected.mimeType,
+          fileSize: buffer.length,
+          imageHash,
+        },
       },
-    });
-  } catch (error: any) {
+      { status: 201 }
+    );
+  } catch (error: unknown) {
     console.error('File upload error:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to process file upload' },

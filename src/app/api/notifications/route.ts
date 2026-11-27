@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
 import { getSessionUser } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
+
+const markReadSchema = z.object({
+  notificationId: z.string().min(1).max(64).optional(),
+});
 
 export async function GET() {
   try {
@@ -29,7 +34,7 @@ export async function GET() {
         unreadCount,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Fetch notifications error:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to fetch notifications' },
@@ -45,8 +50,16 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const { notificationId } = body;
+    const rawBody = await req.json().catch(() => ({}));
+    const parsed = markReadSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid notificationId parameter' },
+        { status: 400 }
+      );
+    }
+
+    const { notificationId } = parsed.data;
 
     if (notificationId) {
       await prisma.notification.updateMany({
@@ -54,7 +67,6 @@ export async function PATCH(req: NextRequest) {
         data: { readAt: new Date() },
       });
     } else {
-      // Mark all as read
       await prisma.notification.updateMany({
         where: { userId: user.id, readAt: null },
         data: { readAt: new Date() },
@@ -62,7 +74,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true, message: 'Notifications marked as read' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Mark read notifications error:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to update notification state' },

@@ -1,37 +1,89 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-describe('Suspicious Complaint & Fraud Risk Assessment Heuristics', () => {
-  const gibberishRegex = /(.)\1{4,}|asdf|qwerty|zxcv|12345/i;
+const mockCount = vi.fn();
+const mockFindMany = vi.fn();
 
-  it('detects keyboard smash and spam patterns in text', () => {
-    expect(gibberishRegex.test('road broken asdfghjk test')).toBe(true);
-    expect(gibberishRegex.test('testing qwerty keyboard')).toBe(true);
-    expect(gibberishRegex.test('urgent water pipe burst in sector 4')).toBe(false);
+vi.mock('@/lib/db/prisma', () => ({
+  prisma: {
+    complaint: {
+      count: (...args: unknown[]) => mockCount(...args),
+    },
+    complaintImage: {
+      findMany: (...args: unknown[]) => mockFindMany(...args),
+    },
+  },
+}));
+
+import { assessFraudRisk } from '@/lib/ai/fraud-risk';
+
+describe('Suspicious Complaint & Fraud Risk Assessment Engine', () => {
+  beforeEach(() => {
+    mockCount.mockReset().mockResolvedValue(0);
+    mockFindMany.mockReset().mockResolvedValue([]);
   });
 
-  it('computes severity score bounds properly', () => {
-    let score = 10; // Baseline
-    const text = 'test 12345';
+  it('rates detailed genuine complaints as LOW risk', async () => {
+    const result = await assessFraudRisk({
+      citizenId: 'citizen-1',
+      title: 'Deep pothole near Sector 14 Metro Station',
+      description: 'Large crater on the main road asphalt causing vehicles to swerve dangerously near the junction.',
+      categoryName: 'Roads & Potholes',
+    });
 
-    // Extremely short text penalty
-    if (text.length < 20) score += 25;
-    // Gibberish penalty
-    if (gibberishRegex.test(text)) score += 30;
-
-    expect(score).toBe(65);
-    const riskLevel = score >= 65 ? 'HIGH' : score >= 35 ? 'MEDIUM' : 'LOW';
-    expect(riskLevel).toBe('HIGH');
+    expect(result.riskScore).toBe(10);
+    expect(result.riskLevel).toBe('LOW');
+    expect(result.indicators.descriptionSpamPattern).toBe(false);
   });
 
-  it('rates genuine complaints as LOW risk', () => {
-    let score = 10;
-    const genuineText = 'Large crater on Outer Ring Road flyover near Munirka causing safety issues';
+  it('flags brief keyboard-smash spam submissions as HIGH risk', async () => {
+    const result = await assessFraudRisk({
+      citizenId: 'citizen-1',
+      title: 'asdfghjk test',
+      description: 'qwerty 12345 test',
+      categoryName: 'Roads & Potholes',
+    });
 
-    if (genuineText.length < 20) score += 25;
-    if (gibberishRegex.test(genuineText)) score += 30;
+    expect(result.riskScore).toBeGreaterThanOrEqual(65);
+    expect(result.riskLevel).toBe('HIGH');
+    expect(result.indicators.descriptionSpamPattern).toBe(true);
+  });
 
-    expect(score).toBe(10);
-    const riskLevel = score >= 65 ? 'HIGH' : score >= 35 ? 'MEDIUM' : 'LOW';
-    expect(riskLevel).toBe('LOW');
+  it('flags velocity bursts on the 4th submission within 10 minutes', async () => {
+    mockCount.mockResolvedValue(3);
+
+    const result = await assessFraudRisk({
+      citizenId: 'citizen-1',
+      title: 'Broken streetlight near main park gate',
+      description: 'Streetlight pole outside the park entrance has been dark for three consecutive evenings.',
+      categoryName: 'Streetlights & Electricity',
+    });
+
+    expect(result.indicators.velocityAlert).toBe(true);
+    expect(result.riskScore).toBeGreaterThanOrEqual(45);
+    expect(result.riskLevel).toBe('MEDIUM');
+  });
+
+  it('flags reused photo evidence across different citizen accounts', async () => {
+    mockFindMany.mockResolvedValue([
+      {
+        complaint: {
+          id: 'c-other',
+          referenceNumber: 'GRV-2026-10045',
+          citizenId: 'citizen-other',
+          title: 'Water leak',
+        },
+      },
+    ]);
+
+    const result = await assessFraudRisk({
+      citizenId: 'citizen-1',
+      title: 'Garbage dump behind community market',
+      description: 'Overflowing garbage bins and waste pileup blocking the residential alley for four days.',
+      categoryName: 'Sanitation & Garbage',
+      imageHashes: ['sha256-reusedhash123'],
+    });
+
+    expect(result.indicators.reusedImageAcrossComplaints).toBe(true);
+    expect(result.riskScore).toBeGreaterThanOrEqual(55);
   });
 });

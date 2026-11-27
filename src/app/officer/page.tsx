@@ -2,23 +2,11 @@ import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/db/prisma';
 import { getSessionUser } from '@/lib/auth/session';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { FraudRiskBadge, PriorityBadge, StatusBadge } from '@/components/ui/badge';
-import { formatDate } from '@/lib/utils';
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
-  Briefcase,
-  Building2,
-  CheckCircle2,
-  Clock,
-  CopyCheck,
-  FileText,
-  ShieldAlert,
-  UserCheck,
-} from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { buttonVariants } from '@/components/ui/button';
+import { DocketStamp, FraudRiskBadge, PriorityBadge } from '@/components/ui/badge';
+import { ComplaintStatus, FraudRiskLevel, Priority } from '@/types';
+import { ArrowRight, Briefcase } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,175 +15,183 @@ export default async function OfficerDashboard() {
   if (!user) return null;
 
   const departmentId = user.officerProfile?.departmentId;
-  const departmentName = user.officerProfile?.department?.name || 'Assigned Department';
+  const departmentName =
+    user.officerProfile?.department?.name ||
+    (user.role === 'ADMIN' ? 'All municipal departments' : 'Unassigned department');
+
+  // Fail closed for officers without a department assignment
+  if (user.role === 'OFFICER' && !departmentId) {
+    return (
+      <Card className="p-8 text-center space-y-2">
+        <h1 className="text-lg font-medium text-ink">No department assigned</h1>
+        <p className="text-sm text-ink-secondary">
+          Your officer profile is not linked to a municipal department. Contact an administrator to activate your queue.
+        </p>
+      </Card>
+    );
+  }
 
   const whereDept = departmentId ? { departmentId } : {};
 
-  const [
-    totalAssigned,
-    pendingReview,
-    inProgress,
-    resolved,
-    highFraudRiskCount,
-    duplicatesCount,
-    urgentComplaints,
-    suspiciousComplaints,
-  ] = await Promise.all([
-    prisma.complaint.count({ where: whereDept }),
-    prisma.complaint.count({ where: { ...whereDept, status: { in: ['SUBMITTED', 'UNDER_REVIEW', 'ASSIGNED'] } } }),
-    prisma.complaint.count({ where: { ...whereDept, status: 'IN_PROGRESS' } }),
-    prisma.complaint.count({ where: { ...whereDept, status: 'RESOLVED' } }),
-    prisma.complaint.count({ where: { ...whereDept, fraudRiskLevel: 'HIGH' } }),
-    prisma.complaintMatch.count({
-      where: departmentId ? { complaint: { departmentId } } : undefined,
-    }),
-    prisma.complaint.findMany({
-      where: {
-        ...whereDept,
-        priority: { in: ['HIGH', 'URGENT'] },
-        status: { notIn: ['RESOLVED', 'REJECTED'] },
-      },
-      include: { category: true, citizen: true },
-      orderBy: { createdAt: 'desc' },
-      take: 4,
-    }),
-    prisma.complaint.findMany({
-      where: {
-        ...whereDept,
-        fraudRiskLevel: { in: ['HIGH', 'MEDIUM'] },
-        status: { notIn: ['RESOLVED', 'REJECTED'] },
-      },
-      include: { category: true, citizen: true },
-      orderBy: { fraudRiskScore: 'desc' },
-      take: 3,
-    }),
-  ]);
+  let pendingReview = 0;
+  let inProgress = 0;
+  let highFraudRiskCount = 0;
+  let duplicatesCount = 0;
+  let urgentComplaints: any[] = [];
+  let suspiciousComplaints: any[] = [];
+
+  try {
+    const results = await Promise.all([
+      prisma.complaint.count({
+        where: {
+          ...whereDept,
+          status: {
+            in: ['SUBMITTED', 'UNDER_REVIEW', 'ASSIGNED', 'AWAITING_CITIZEN_RESPONSE', 'REOPENED'],
+          },
+        },
+      }),
+      prisma.complaint.count({ where: { ...whereDept, status: 'IN_PROGRESS' } }),
+      prisma.complaint.count({ where: { ...whereDept, fraudRiskLevel: 'HIGH' } }),
+      prisma.complaint.count({
+        where: { ...whereDept, duplicateScore: { gte: 0.6 } },
+      }),
+      prisma.complaint.findMany({
+        where: {
+          ...whereDept,
+          priority: { in: ['HIGH', 'URGENT'] },
+          status: { notIn: ['RESOLVED', 'REJECTED'] },
+        },
+        include: {
+          category: { select: { name: true } },
+          citizen: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 4,
+      }),
+      prisma.complaint.findMany({
+        where: {
+          ...whereDept,
+          fraudRiskLevel: { in: ['HIGH', 'MEDIUM'] },
+          status: { notIn: ['RESOLVED', 'REJECTED'] },
+        },
+        include: {
+          category: { select: { name: true } },
+          citizen: { select: { name: true } },
+        },
+        orderBy: { fraudRiskScore: 'desc' },
+        take: 3,
+      }),
+    ]);
+    pendingReview = results[0];
+    inProgress = results[1];
+    highFraudRiskCount = results[2];
+    duplicatesCount = results[3];
+    urgentComplaints = results[4];
+    suspiciousComplaints = results[5];
+  } catch (err: unknown) {
+    console.warn('Officer dashboard DB query error:', err instanceof Error ? err.message : err);
+  }
 
   return (
     <div className="space-y-8">
-      {/* Officer Department Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-semibold text-gov-800 uppercase tracking-wider bg-gov-50 px-2 py-0.5 rounded border border-gov-200">
-              Department Operations Center
-            </span>
-            <span className="text-xs font-mono text-slate-500">
-              Badge: {user.officerProfile?.employeeId || 'OFF-ADMIN'}
-            </span>
+      {/* Header */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-black/[0.08]">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted font-mono">
+            <span>{user.officerProfile?.employeeId || 'ADMIN'}</span>
+            <span>·</span>
+            <span>{user.name}</span>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Building2 className="h-6 w-6 text-gov-800" />
-            <span>{departmentName}</span>
+          <h1 className="text-2xl font-medium tracking-tight text-ink">
+            {departmentName}
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Officer In-Charge: <strong>{user.name}</strong> • Active Redressal & Field Verification Queue
+          <p className="text-sm text-ink-secondary">
+            Active redressal and field verification queue
           </p>
         </div>
 
-        <div className="flex gap-2">
-          <Link href="/officer/complaints">
-            <Button variant="primary" size="sm">
-              <Briefcase className="h-4 w-4 mr-1.5" />
-              Open Complaint Queue
-            </Button>
-          </Link>
-        </div>
+        <Link
+          href="/officer/complaints"
+          className={buttonVariants({ variant: 'primary', size: 'md' })}
+        >
+          <Briefcase className="h-4 w-4" strokeWidth={1.5} />
+          <span>Open queue</span>
+        </Link>
       </div>
 
-      {/* Metrics Grid */}
+      {/* Compact Metrics Grid — Numbers Only */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="border-slate-200">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">Pending Review</p>
-              <p className="text-2xl font-bold text-amber-600 mt-1">{pendingReview}</p>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-              <Clock className="h-5 w-5" />
-            </div>
-          </CardContent>
+        <Card className="p-5">
+          <p className="text-xs text-ink-muted">Pending review</p>
+          <p className="text-3xl font-medium tabular-nums text-amber-800 mt-2 leading-none">
+            {pendingReview}
+          </p>
         </Card>
 
-        <Card className="border-slate-200">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">In Field Progress</p>
-              <p className="text-2xl font-bold text-gov-800 mt-1">{inProgress}</p>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gov-100 text-gov-800">
-              <UserCheck className="h-5 w-5" />
-            </div>
-          </CardContent>
+        <Card className="p-5">
+          <p className="text-xs text-ink-muted">In progress</p>
+          <p className="text-3xl font-medium tabular-nums text-gov-900 mt-2 leading-none">
+            {inProgress}
+          </p>
         </Card>
 
-        <Card className="border-slate-200">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">Potential Duplicates</p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">{duplicatesCount}</p>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-              <CopyCheck className="h-5 w-5" />
-            </div>
-          </CardContent>
+        <Card className="p-5">
+          <p className="text-xs text-ink-muted">Duplicate-flagged</p>
+          <p className="text-3xl font-medium tabular-nums text-ink mt-2 leading-none">
+            {duplicatesCount}
+          </p>
         </Card>
 
-        <Card className="border-slate-200">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">Suspicious Risk Flags</p>
-              <p className="text-2xl font-bold text-rose-600 mt-1">{highFraudRiskCount}</p>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
-              <ShieldAlert className="h-5 w-5" />
-            </div>
-          </CardContent>
+        <Card className="p-5">
+          <p className="text-xs text-ink-muted">High risk flags</p>
+          <p className="text-3xl font-medium tabular-nums text-red-700 mt-2 leading-none">
+            {highFraudRiskCount}
+          </p>
         </Card>
       </div>
 
-      {/* Two Column Layout: Urgent Triage Queue & Suspicious AI Flags */}
+      {/* Two Column Layout: High Priority & Advisory Risk Queue */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Urgent Triage Queue */}
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 text-rose-600" />
-              <span>High Priority Grievances Requiring Action</span>
-            </h2>
+            <h2 className="text-sm font-medium text-ink">High priority queue</h2>
             <Link
               href="/officer/complaints?priority=HIGH"
-              className="text-xs text-gov-700 font-medium hover:underline flex items-center"
+              className="text-xs font-medium text-gov-900 hover:underline inline-flex items-center gap-1"
             >
-              View Queue <ArrowRight className="h-3 w-3 ml-0.5" />
+              <span>View queue</span>
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
             </Link>
           </div>
 
           {urgentComplaints.length === 0 ? (
-            <Card className="p-6 text-center text-xs text-slate-500">
-              No urgent grievances pending in your queue.
+            <Card className="p-6 text-center text-xs text-ink-muted">
+              No high or urgent grievances pending.
             </Card>
           ) : (
-            <div className="space-y-3">
+            <div className="rounded-xl border border-black/[0.08] bg-white divide-y divide-black/[0.06]">
               {urgentComplaints.map((c) => (
                 <div
                   key={c.id}
-                  className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-2 hover:border-gov-400 transition-colors"
+                  className="p-4 space-y-2 hover:bg-neutral-50/80 transition-colors duration-150"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-gov-900 bg-gov-50 px-2 py-0.5 rounded">
-                      {c.referenceNumber}
-                    </span>
-                    <PriorityBadge priority={c.priority} />
+                  <div className="flex items-center justify-between gap-2">
+                    <DocketStamp
+                      referenceNumber={c.referenceNumber}
+                      status={c.status as ComplaintStatus}
+                    />
+                    <PriorityBadge priority={c.priority as Priority} />
                   </div>
-                  <h3 className="text-xs font-bold text-slate-900 line-clamp-1">{c.title}</h3>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                    <span>Citizen: {c.citizen.name}</span>
+                  <h3 className="text-sm font-medium text-ink line-clamp-1">{c.title}</h3>
+                  <div className="flex items-center justify-between text-xs text-ink-secondary pt-0.5">
+                    <span>{c.citizen.name}</span>
                     <Link
                       href={`/officer/complaints/${c.id}`}
-                      className="text-xs font-semibold text-gov-800 hover:underline flex items-center gap-1"
+                      className="font-medium text-gov-900 hover:underline inline-flex items-center gap-1"
                     >
-                      Inspect & Action <ArrowRight className="h-3 w-3" />
+                      <span>Inspect</span>
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </Link>
                   </div>
                 </div>
@@ -204,49 +200,52 @@ export default async function OfficerDashboard() {
           )}
         </div>
 
-        {/* Suspicious Complaints AI Review Queue */}
-        <div className="space-y-4">
+        {/* Advisory Risk Review Queue */}
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4 text-amber-600" />
-              <span>Suspicious Complaint & AI Risk Review Queue</span>
-            </h2>
+            <h2 className="text-sm font-medium text-ink">Advisory risk review</h2>
             <Link
               href="/officer/complaints?riskLevel=HIGH"
-              className="text-xs text-gov-700 font-medium hover:underline flex items-center"
+              className="text-xs font-medium text-gov-900 hover:underline inline-flex items-center gap-1"
             >
-              View All Flags <ArrowRight className="h-3 w-3 ml-0.5" />
+              <span>View high risk</span>
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
             </Link>
           </div>
 
           {suspiciousComplaints.length === 0 ? (
-            <Card className="p-6 text-center text-xs text-slate-500">
-              No suspicious complaints flagged for your department.
+            <Card className="p-6 text-center text-xs text-ink-muted">
+              No suspicious submissions flagged for this department.
             </Card>
           ) : (
-            <div className="space-y-3">
+            <div className="rounded-xl border border-black/[0.08] bg-white divide-y divide-black/[0.06]">
               {suspiciousComplaints.map((c) => (
                 <div
                   key={c.id}
-                  className="bg-white border border-rose-200/80 rounded-xl p-4 shadow-xs space-y-2 hover:border-rose-400 transition-colors"
+                  className="p-4 space-y-2 hover:bg-neutral-50/80 transition-colors duration-150"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-gov-900 bg-gov-50 px-2 py-0.5 rounded">
-                      {c.referenceNumber}
-                    </span>
-                    <FraudRiskBadge level={c.fraudRiskLevel} score={c.fraudRiskScore} />
+                  <div className="flex items-center justify-between gap-2">
+                    <DocketStamp
+                      referenceNumber={c.referenceNumber}
+                      status={c.status as ComplaintStatus}
+                    />
+                    <FraudRiskBadge
+                      level={c.fraudRiskLevel as FraudRiskLevel}
+                      score={c.fraudRiskScore}
+                    />
                   </div>
-                  <h3 className="text-xs font-bold text-slate-900 line-clamp-1">{c.title}</h3>
-                  <p className="text-[11px] text-slate-600 line-clamp-1">
-                    {c.aiExplanation || 'Requires manual evidence verification.'}
+                  <h3 className="text-sm font-medium text-ink line-clamp-1">{c.title}</h3>
+                  <p className="text-xs text-ink-secondary line-clamp-1">
+                    {c.aiExplanation || 'Requires manual field verification.'}
                   </p>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                    <span>Citizen: {c.citizen.name}</span>
+                  <div className="flex items-center justify-between text-xs text-ink-secondary pt-0.5">
+                    <span>{c.citizen.name}</span>
                     <Link
                       href={`/officer/complaints/${c.id}`}
-                      className="text-xs font-semibold text-rose-700 hover:underline flex items-center gap-1"
+                      className="font-medium text-red-700 hover:underline inline-flex items-center gap-1"
                     >
-                      Audit Submission <ArrowRight className="h-3 w-3" />
+                      <span>Audit</span>
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </Link>
                   </div>
                 </div>

@@ -10,6 +10,7 @@ export interface DuplicateDetectionParams {
   latitude?: number | null;
   longitude?: number | null;
   imageHash?: string | null;
+  imageHashes?: string[];
   maxRadiusKm?: number;
   threshold?: number;
 }
@@ -22,30 +23,50 @@ export async function detectDuplicateComplaints({
   latitude,
   longitude,
   imageHash,
-  maxRadiusKm = 2.0,
-  threshold = 0.60,
+  imageHashes = [],
+  maxRadiusKm = Number(process.env.DUPLICATE_RADIUS_KM) || 2.0,
+  threshold = Number(process.env.DUPLICATE_THRESHOLD) || 0.6,
 }: DuplicateDetectionParams): Promise<{
   highestDuplicateScore: number;
   matches: DuplicateDetectionMatch[];
 }> {
-  // Query existing recent complaints (excluding the current one) that are active or recently submitted
-  const existingComplaints = await prisma.complaint.findMany({
-    where: {
-      id: complaintId ? { not: complaintId } : undefined,
-      status: {
-        notIn: ['REJECTED'],
+  const allHashes = Array.from(
+    new Set([...imageHashes, ...(imageHash ? [imageHash] : [])].filter(Boolean))
+  );
+
+  // Restrict to active complaints from the last 60 days; add a generous lat/lng bounding box when coordinates exist
+  const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+  const where: any = {
+    id: complaintId ? { not: complaintId } : undefined,
+    status: { notIn: ['REJECTED'] },
+    createdAt: { gte: sixtyDaysAgo },
+  };
+
+  if (latitude != null && longitude != null) {
+    const latDelta = (maxRadiusKm * 1.5) / 111.0;
+    const lngDelta = (maxRadiusKm * 1.5) / (111.0 * Math.max(0.2, Math.cos((latitude * Math.PI) / 180)));
+    where.OR = [
+      {
+        latitude: { gte: latitude - latDelta, lte: latitude + latDelta },
+        longitude: { gte: longitude - lngDelta, lte: longitude + lngDelta },
       },
-    },
+      ...(allHashes.length > 0 ? [{ images: { some: { imageHash: { in: allHashes } } } }] : []),
+      ...(categoryId ? [{ categoryId }] : []),
+    ];
+  }
+
+  const existingComplaints = await prisma.complaint.findMany({
+    where,
     include: {
-      category: true,
-      images: true,
+      images: { select: { imageHash: true } },
     },
-    take: 50,
+    take: 150,
     orderBy: { createdAt: 'desc' },
   });
 
   const fullNewText = `${title} ${description}`;
   const scoredMatches: DuplicateDetectionMatch[] = [];
+  let maxObservedScore = 0.0;
 
   for (const existing of existingComplaints) {
     const existingFullText = `${existing.title} ${existing.description}`;
@@ -61,7 +82,6 @@ export async function detectDuplicateComplaints({
       existing.longitude
     );
 
-    // Distance Score: 1.0 if right next to each other (<50m), scaling down to 0 if > maxRadiusKm
     let geoSim = 0.0;
     if (distanceKm <= maxRadiusKm) {
       geoSim = Math.max(0, 1 - distanceKm / maxRadiusKm);
@@ -71,31 +91,36 @@ export async function detectDuplicateComplaints({
     const categoryMatches = Boolean(categoryId && existing.categoryId && categoryId === existing.categoryId);
     const categoryScore = categoryMatches ? 1.0 : 0.0;
 
-    // 4. Image Hash Similarity
+    // 4. Image Hash Similarity across all uploaded images
     let imgSim = 0.0;
-    if (imageHash && existing.images.length > 0) {
-      const matchFound = existing.images.some((img) => img.imageHash === imageHash);
+    if (allHashes.length > 0 && existing.images.length > 0) {
+      const matchFound = existing.images.some(
+        (img) => img.imageHash && allHashes.includes(img.imageHash)
+      );
       if (matchFound) {
-        imgSim = 0.95; // Exact or high perceptual hash match
+        imgSim = 0.95;
       }
     }
 
     // 5. Temporal Proximity (decay over 60 days)
-    const ageInDays = (Date.now() - new Date(existing.createdAt).getTime()) / (1000 * 60 * 60 * 24);
+    const ageInDays = Math.max(
+      0,
+      (Date.now() - new Date(existing.createdAt).getTime()) / (1000 * 60 * 60 * 24)
+    );
     const temporalFactor = Math.max(0.5, 1 - ageInDays / 60);
 
-    // Weighted Combined Score calculation:
-    // Text: 35%, Geo: 35%, Category: 15%, Image: 15%
+    // Weighted Combined Score: Text 35%, Geo 35%, Category 15%, Image 15%
     let combined =
       (textSim * 0.35 + geoSim * 0.35 + categoryScore * 0.15 + imgSim * 0.15) * temporalFactor;
 
-    // If both text similarity and geo distance are very high, boost combined score
     if (textSim > 0.65 && distanceKm < 0.3) {
       combined = Math.min(0.99, combined + 0.2);
     }
 
-    // Round to 2 decimal places
     combined = Math.round(combined * 100) / 100;
+    if (combined > maxObservedScore) {
+      maxObservedScore = combined;
+    }
 
     if (combined >= threshold) {
       const reasons: string[] = [];
@@ -118,13 +143,10 @@ export async function detectDuplicateComplaints({
     }
   }
 
-  // Sort descending by combined duplicate score
   scoredMatches.sort((a, b) => b.combinedScore - a.combinedScore);
 
-  const highestScore = scoredMatches.length > 0 ? scoredMatches[0].combinedScore : 0.0;
-
   return {
-    highestDuplicateScore: highestScore,
-    matches: scoredMatches.slice(0, 5), // Return top 5 matches
+    highestDuplicateScore: scoredMatches.length > 0 ? scoredMatches[0].combinedScore : maxObservedScore,
+    matches: scoredMatches.slice(0, 5),
   };
 }

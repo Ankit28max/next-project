@@ -1,8 +1,7 @@
 import React from 'react';
 import { prisma } from '@/lib/db/prisma';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Building2, Plus, Users, Workflow } from 'lucide-react';
+import { Users, Workflow } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,53 +25,53 @@ export default async function AdminDepartmentsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gov-900">Departments Management</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Configure municipal departments, jurisdiction boundaries, and staff capacity.
-          </p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-medium tracking-tight text-ink">
+          Municipal departments
+        </h1>
+        <p className="text-xs text-ink-secondary mt-1">
+          Jurisdiction overview, assigned staff, and case volume
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {departments.map((dept) => (
-          <Card key={dept.id} className="border-slate-200">
-            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold text-gov-900 bg-gov-50 px-2 py-0.5 rounded border border-gov-200">
+          <Card key={dept.id}>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <div className="flex items-center gap-2.5">
+                <span className="font-mono text-xs font-medium text-ink bg-neutral-100 px-2 py-0.5 rounded border border-black/[0.08]">
                   {dept.code}
                 </span>
-                <CardTitle className="text-sm font-bold text-slate-900">{dept.name}</CardTitle>
+                <CardTitle className="text-sm">{dept.name}</CardTitle>
               </div>
             </CardHeader>
-            <CardContent className="p-4 space-y-3 text-xs">
-              <p className="text-slate-600 leading-relaxed">{dept.description}</p>
+            <CardContent className="space-y-3 text-xs">
+              <p className="text-ink-secondary leading-relaxed">{dept.description}</p>
 
               {dept.jurisdiction && (
-                <div className="p-2 rounded bg-slate-50 text-[11px] text-slate-500">
-                  <strong>Jurisdiction:</strong> {dept.jurisdiction}
+                <div className="p-2.5 rounded-lg bg-neutral-50 border border-black/[0.06] text-ink-secondary">
+                  <strong className="font-medium text-ink">Jurisdiction:</strong> {dept.jurisdiction}
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-slate-600">
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-black/[0.06] text-ink-secondary">
                 <div className="flex items-center gap-1.5">
-                  <Users className="h-3.5 w-3.5 text-gov-700" />
-                  <span>
-                    <strong>{dept._count.officers}</strong> Active Officers
+                  <Users className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+                  <span className="tabular-nums">
+                    <strong className="font-medium text-ink">{dept._count.officers}</strong> officers
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <Workflow className="h-3.5 w-3.5 text-blue-600" />
-                  <span>
-                    <strong>{dept._count.complaints}</strong> Handled Complaints
+                  <Workflow className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+                  <span className="tabular-nums">
+                    <strong className="font-medium text-ink">{dept._count.complaints}</strong> complaints
                   </span>
                 </div>
               </div>
 
               {dept.officers.length > 0 && (
-                <div className="pt-2 text-[11px] text-slate-500">
-                  <span className="font-semibold text-slate-700">Staff: </span>
+                <div className="pt-2 text-ink-muted">
+                  <span className="font-medium text-ink">Staff: </span>
                   {dept.officers.map((o) => o.user.name).join(', ')}
                 </div>
               )}

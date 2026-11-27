@@ -8,21 +8,43 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert } from '@/components/ui/alert';
 import { ComplaintStatus } from '@/types';
-import { CheckCircle2, Send, ShieldCheck, XCircle } from 'lucide-react';
+import { Send, ShieldCheck } from 'lucide-react';
 
 interface ActionConsoleProps {
   complaintId: string;
   currentStatus: ComplaintStatus;
 }
 
+const SELECTABLE_STATUSES: ComplaintStatus[] = [
+  'UNDER_REVIEW',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'AWAITING_CITIZEN_RESPONSE',
+  'RESOLVED',
+  'REJECTED',
+];
+
 export function OfficerActionConsole({ complaintId, currentStatus }: ActionConsoleProps) {
   const router = useRouter();
-  const [status, setStatus] = useState<ComplaintStatus>(currentStatus);
+  const initialStatus: ComplaintStatus = SELECTABLE_STATUSES.includes(currentStatus)
+    ? currentStatus
+    : 'UNDER_REVIEW';
+
+  const [status, setStatus] = useState<ComplaintStatus>(initialStatus);
   const [remarks, setRemarks] = useState('');
   const [resolutionSummary, setResolutionSummary] = useState('');
   const [isInternal, setIsInternal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const isTerminalPublicStatus = status === 'RESOLVED' || status === 'REJECTED';
+
+  const handleStatusChange = (nextStatus: ComplaintStatus) => {
+    setStatus(nextStatus);
+    if (nextStatus === 'RESOLVED' || nextStatus === 'REJECTED') {
+      setIsInternal(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,29 +57,31 @@ export function OfficerActionConsole({ complaintId, currentStatus }: ActionConso
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status,
-          remarks,
-          resolutionSummary: status === 'RESOLVED' ? resolutionSummary : undefined,
-          isInternal,
+          remarks: remarks.trim(),
+          resolutionSummary: status === 'RESOLVED' ? resolutionSummary.trim() : undefined,
+          isInternal: isTerminalPublicStatus ? false : isInternal,
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to update status');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to update status');
       }
 
       setFeedback({
         type: 'success',
-        message: `Grievance status updated to "${status}" successfully.`,
+        message: isInternal && !isTerminalPublicStatus
+          ? 'Internal department note saved.'
+          : `Docket status updated to ${status.toLowerCase().replace(/_/g, ' ')}.`,
       });
 
       setRemarks('');
       setResolutionSummary('');
       router.refresh();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFeedback({
         type: 'error',
-        message: err.message || 'Error executing status transition',
+        message: err instanceof Error ? err.message : 'Error executing status transition',
       });
     } finally {
       setIsLoading(false);
@@ -65,45 +89,39 @@ export function OfficerActionConsole({ complaintId, currentStatus }: ActionConso
   };
 
   return (
-    <Card className="border-gov-300 bg-white shadow-sm">
-      <CardHeader className="bg-gov-50/50 pb-3 border-b border-gov-100">
-        <CardTitle className="text-sm font-bold text-gov-950 flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-gov-800" />
-          <span>Officer Redressal & Action Console</span>
+    <Card>
+      <CardHeader className="bg-neutral-50/80">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
+          <span>Officer action console</span>
         </CardTitle>
       </CardHeader>
-      <CardContent className="p-5 space-y-4">
+      <CardContent className="space-y-4">
         {feedback && (
           <Alert variant={feedback.type === 'success' ? 'success' : 'danger'}>
             {feedback.message}
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Select Workflow Status Transition:
-            </label>
-            <Select
-              value={status}
-              onChange={(e) => setStatus(e.target.value as ComplaintStatus)}
-            >
-              <option value="UNDER_REVIEW">Under Review (Initial Inspection)</option>
-              <option value="ASSIGNED">Assigned to Field Team</option>
-              <option value="IN_PROGRESS">In Progress (Field Work Active)</option>
-              <option value="AWAITING_CITIZEN_RESPONSE">Awaiting Citizen Response</option>
-              <option value="RESOLVED">Mark as Resolved</option>
-              <option value="REJECTED">Reject Complaint</option>
-            </Select>
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Select
+            label="Next workflow status"
+            value={status}
+            onChange={(e) => handleStatusChange(e.target.value as ComplaintStatus)}
+          >
+            <option value="UNDER_REVIEW">Under review (initial inspection)</option>
+            <option value="ASSIGNED">Assigned to field team</option>
+            <option value="IN_PROGRESS">In progress (field work active)</option>
+            <option value="AWAITING_CITIZEN_RESPONSE">Awaiting citizen response</option>
+            <option value="RESOLVED">Mark as resolved</option>
+            <option value="REJECTED">Reject complaint</option>
+          </Select>
 
           {status === 'RESOLVED' && (
-            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1.5">
-              <label className="block text-xs font-bold text-emerald-900">
-                Official Resolution Summary * (Visible to Citizen)
-              </label>
+            <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
               <Textarea
-                placeholder="Detail the repair/actions taken (e.g. Bituminous patching completed; verified on site)..."
+                label="Resolution summary * (visible to citizen)"
+                placeholder="Detail the repair or verification completed on site"
                 rows={3}
                 value={resolutionSummary}
                 onChange={(e) => setResolutionSummary(e.target.value)}
@@ -112,34 +130,39 @@ export function OfficerActionConsole({ complaintId, currentStatus }: ActionConso
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Officer Remarks & Updates:
-            </label>
-            <Textarea
-              placeholder="Enter remarks explaining the progress or field inspection notes..."
-              rows={3}
-              value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
-              required
-            />
-          </div>
+          <Textarea
+            label="Officer remarks *"
+            placeholder="Record inspection findings or dispatch updates"
+            rows={3}
+            value={remarks}
+            onChange={(e) => setRemarks(e.target.value)}
+            required
+          />
 
-          <label className="flex items-center gap-2 cursor-pointer p-2.5 rounded-lg border border-slate-200 bg-slate-50">
+          <label
+            className={`flex items-start gap-2.5 p-3 rounded-lg border border-black/[0.08] bg-neutral-50 text-xs ${
+              isTerminalPublicStatus ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+            }`}
+          >
             <input
               type="checkbox"
-              checked={isInternal}
+              checked={!isTerminalPublicStatus && isInternal}
+              disabled={isTerminalPublicStatus}
               onChange={(e) => setIsInternal(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-gov-800"
+              className="mt-0.5 h-4 w-4 rounded border-black/20 text-gov-900"
             />
-            <span className="text-xs text-slate-600 font-medium">
-              Internal Department Note only (Hide this update from public citizen view)
+            <span className="text-ink-secondary leading-relaxed">
+              Internal staff note only (hidden from citizen timeline; disabled for resolved/rejected outcomes)
             </span>
           </label>
 
           <Button type="submit" variant="primary" className="w-full" isLoading={isLoading}>
-            <Send className="h-3.5 w-3.5 mr-1.5" />
-            Commit Status Transition & Notify Citizen
+            <Send className="h-4 w-4" strokeWidth={1.5} />
+            <span>
+              {isInternal && !isTerminalPublicStatus
+                ? 'Save internal note'
+                : 'Update status and notify citizen'}
+            </span>
           </Button>
         </form>
       </CardContent>

@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { getSessionUser } from '@/lib/auth/session';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
@@ -21,9 +23,12 @@ export async function GET(
         category: true,
         department: true,
         assignedOfficer: {
-          include: {
+          select: {
+            id: true,
+            employeeId: true,
+            designation: true,
             user: { select: { name: true, email: true } },
-            department: true,
+            department: { select: { id: true, code: true, name: true } },
           },
         },
         images: true,
@@ -49,6 +54,21 @@ export async function GET(
               },
             },
           },
+          orderBy: { combinedScore: 'desc' },
+        },
+        matchesAsTarget: {
+          include: {
+            complaint: {
+              select: {
+                id: true,
+                referenceNumber: true,
+                title: true,
+                status: true,
+                createdAt: true,
+              },
+            },
+          },
+          orderBy: { combinedScore: 'desc' },
         },
       },
     });
@@ -57,16 +77,15 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Complaint not found' }, { status: 404 });
     }
 
-    // Role-based authorization check
+    // Fail-closed role-based authorization check
     if (user.role === 'CITIZEN' && complaint.citizenId !== user.id) {
       return NextResponse.json({ success: false, error: 'Access denied' }, { status: 403 });
     }
 
     if (
       user.role === 'OFFICER' &&
-      user.officerProfile?.departmentId &&
-      complaint.departmentId &&
-      complaint.departmentId !== user.officerProfile.departmentId
+      (!user.officerProfile?.departmentId ||
+        complaint.departmentId !== user.officerProfile.departmentId)
     ) {
       return NextResponse.json(
         { success: false, error: 'Access restricted to officer assigned department' },
@@ -74,22 +93,24 @@ export async function GET(
       );
     }
 
-    // Sanitize response for citizen view
+    // Sanitize response for citizen view (no internal notes, fraud telemetry, or duplicate signals)
     if (user.role === 'CITIZEN') {
       const sanitized = {
         ...complaint,
         fraudRiskScore: undefined,
         fraudRiskLevel: undefined,
+        duplicateScore: undefined,
+        aiExplanation: undefined,
         statusHistory: complaint.statusHistory.filter((h) => !h.isInternal),
-        matchesAsSource: [], // Duplicate matching comparisons are for department officers
+        matchesAsSource: [],
+        matchesAsTarget: [],
         analyses: [],
       };
       return NextResponse.json({ success: true, data: sanitized });
     }
 
-    // For Officer and Admin, return complete telemetry including AI signals and duplicate matches
     return NextResponse.json({ success: true, data: complaint });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Fetch complaint details error:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to retrieve complaint details' },

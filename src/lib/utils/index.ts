@@ -46,8 +46,44 @@ export function calculateHaversineDistance(
   return Math.round(R * c * 100) / 100;
 }
 
+const STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'near', 'from', 'this', 'that', 'into', 'onto',
+  'over', 'under', 'have', 'has', 'are', 'was', 'were', 'been', 'being', 'there',
+  'here', 'very', 'also', 'just', 'not', 'but', 'our', 'their', 'they', 'its',
+]);
+
+function normalizeToken(word: string): string {
+  if (/^\d+$/.test(word)) return word;
+  const stemMap: Record<string, string> = {
+    pipeline: 'pipe',
+    pipelines: 'pipe',
+    pipes: 'pipe',
+    leaking: 'leak',
+    leakage: 'leak',
+    leaks: 'leak',
+    flooding: 'flood',
+    flooded: 'flood',
+    overflowing: 'overflow',
+    potholes: 'pothole',
+    streetlights: 'streetlight',
+    drains: 'drain',
+    draining: 'drain',
+    wires: 'wire',
+    cables: 'cable',
+    roads: 'road',
+    damaged: 'damage',
+    broken: 'break',
+  };
+  if (stemMap[word]) return stemMap[word];
+  if (word.length > 4 && word.endsWith('s') && !word.endsWith('ss')) {
+    return word.slice(0, -1);
+  }
+  return word;
+}
+
 /**
  * Computes cosine-like token overlap similarity between two text strings
+ * with stop-word filtering and light stemming.
  * Returns a score between 0.0 and 1.0
  */
 export function calculateTextSimilarity(text1: string, text2: string): number {
@@ -56,9 +92,10 @@ export function calculateTextSimilarity(text1: string, text2: string): number {
   const clean = (t: string) =>
     t
       .toLowerCase()
-      .replace(/[^\w\s]/g, '')
+      .replace(/[^\w\s]/g, ' ')
       .split(/\s+/)
-      .filter((w) => w.length > 2);
+      .filter((w) => (w.length > 2 || /^\d+$/.test(w)) && !STOP_WORDS.has(w))
+      .map(normalizeToken);
 
   const tokens1 = clean(text1);
   const tokens2 = clean(text2);
@@ -91,11 +128,11 @@ export function calculateTextSimilarity(text1: string, text2: string): number {
 
 /**
  * Generates an official, collision-resistant reference number
- * Example: GRV-2026-83491
+ * Example: GRV-2026-834912
  */
 export function generateReferenceNumber(): string {
   const year = new Date().getFullYear();
-  const randomPart = Math.floor(10000 + Math.random() * 90000);
+  const randomPart = Math.floor(100000 + Math.random() * 900000);
   return `GRV-${year}-${randomPart}`;
 }
 

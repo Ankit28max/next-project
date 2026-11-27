@@ -5,6 +5,8 @@ import { verifyPassword } from '@/lib/auth/password';
 import { AUTH_COOKIE_NAME, signSessionToken } from '@/lib/auth/session';
 import { logAuditEvent } from '@/lib/audit';
 
+export const dynamic = 'force-dynamic';
+
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(1, 'Password is required'),
@@ -12,7 +14,13 @@ const loginSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ success: false, error: 'Invalid JSON request body' }, { status: 400 });
+    }
+
     const result = loginSchema.safeParse(body);
 
     if (!result.success) {
@@ -45,6 +53,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Invalid email or password' },
         { status: 401 }
+      );
+    }
+
+    if (user.role === 'OFFICER' && (!user.officerProfile || !user.officerProfile.active)) {
+      return NextResponse.json(
+        { success: false, error: 'Officer account is inactive. Contact a system administrator.' },
+        { status: 403 }
       );
     }
 
