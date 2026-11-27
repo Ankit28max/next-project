@@ -17,6 +17,7 @@ const newsreader = Newsreader({
   weight: ['400', '500'],
   variable: '--font-serif',
   display: 'swap',
+  adjustFontFallback: false,
 });
 
 const ibmPlexMono = IBM_Plex_Mono({
