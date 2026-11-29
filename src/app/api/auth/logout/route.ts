@@ -1,5 +1,6 @@
+// Next.js Route Handler (POST /api/auth/logout): clears the httpOnly JWT session cookie.
 import { NextResponse } from 'next/server';
-import { AUTH_COOKIE_NAME } from '@/lib/auth/session';
+import { clearSessionCookie } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,16 +9,6 @@ export async function POST() {
     success: true,
     message: 'Logged out successfully',
   });
-
-  response.cookies.set({
-    name: AUTH_COOKIE_NAME,
-    value: '',
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 0,
-  });
-
+  clearSessionCookie(response);
   return response;
 }

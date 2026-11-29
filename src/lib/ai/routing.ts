@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db/prisma';
 import { matchesWholeTerm } from './classification';
-import { Priority } from '@/types';
+import { OPEN_COMPLAINT_STATUSES, Priority } from '@/types';
 
 export interface RoutingResult {
   departmentId: string | null;
@@ -127,16 +127,7 @@ export async function routeGrievance(
       user: { select: { id: true, name: true } },
       complaintsAssigned: {
         where: {
-          status: {
-            in: [
-              'SUBMITTED',
-              'UNDER_REVIEW',
-              'ASSIGNED',
-              'IN_PROGRESS',
-              'AWAITING_CITIZEN_RESPONSE',
-              'REOPENED',
-            ],
-          },
+          status: { in: OPEN_COMPLAINT_STATUSES },
         },
         select: { id: true },
       },

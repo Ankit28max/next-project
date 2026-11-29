@@ -178,28 +178,31 @@ The test suite validates:
 ├── public/
 │   └── uploads/                # Local evidence storage fallback
 ├── src/
-│   ├── app/
-│   │   ├── layout.tsx          # Root civic layout with Navbar & Footer
+│   ├── app/                    # Pure Next.js App Router layer (routing, RBAC layouts, Prisma queries)
+│   │   ├── layout.tsx          # Root Server Layout with Navbar & Footer
 │   │   ├── page.tsx            # Public Landing Page & Real-Time Stats
-│   │   ├── login/page.tsx      # Multi-role login with demo autofill
-│   │   ├── register/page.tsx   # Citizen registration
-│   │   ├── citizen/            # Citizen Portal (Wizard, Tracking, Notifications)
-│   │   ├── officer/            # Department Officer Workspace & Review
-│   │   ├── admin/              # Admin Analytics, Departments, Rules, Audit
-│   │   └── api/                # Next.js Route Handlers (Auth, Complaints, Upload, Stats)
-│   ├── components/
-│   │   ├── ui/                 # Reusable accessible UI components (Button, Card, Badge, etc.)
-│   │   ├── layout/             # Navbar, Footer, CitizenNav, OfficerNav, AdminNav
+│   │   ├── login/page.tsx      # Multi-role login route
+│   │   ├── register/page.tsx   # Citizen registration route
+│   │   ├── track/page.tsx      # Public docket reference tracker
+│   │   ├── citizen/            # Citizen Portal routes & auth layout
+│   │   ├── officer/            # Officer Workspace routes & role layout
+│   │   ├── admin/              # Admin Console routes & role layout
+│   │   └── api/                # Mutation Route Handlers (auth, upload, complaints, status, notifications)
+│   ├── components/             # Separated React UI layer
+│   │   ├── views/              # Page-level UI views (Public, Auth, Wizard, Citizen, Officer, Admin)
+│   │   ├── ui/                 # Reusable accessible UI primitives (Button, Card, Badge, etc.)
+│   │   ├── layout/             # Navbar, Footer, and consolidated PortalNav
 │   │   ├── complaints/         # StatusTimeline, FraudRiskMeter, DuplicateMatchCard, ActionConsole
 │   │   └── maps/               # LeafletLocationPicker & LeafletComplaintMap (SSR safe)
-│   ├── lib/
+│   ├── lib/                    # Backend & Algorithmic layer
 │   │   ├── ai/                 # Classification, Duplicate Detection, Fraud Risk, Routing
-│   │   ├── auth/               # Password hashing, JWT sessions, role guards
+│   │   ├── auth/               # Password hashing, JWT sessions, httpOnly cookie helpers
 │   │   ├── db/                 # Prisma client singleton
 │   │   ├── audit/              # Immutable audit event logger
 │   │   └── utils/              # Haversine distance, text similarity, formatters
-│   └── types/                  # Shared TypeScript interfaces & enums
+│   └── types/                  # Shared TypeScript interfaces, enums & status constants
 ├── tests/                      # Automated Vitest test suite
+├── EXPLANATION_GUIDE.md        # Step-by-step Next.js walkthrough & viva Q&A guide
 ├── PROJECT_REPORT.md           # University Academic Submission Documentation
 └── README.md
 ```

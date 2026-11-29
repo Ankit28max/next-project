@@ -1,3 +1,4 @@
+// Next.js Root Server Layout: loads Google Fonts, reads the current user session on the server, and wraps all pages in Navbar and Footer.
 import type { Metadata } from 'next';
 import { IBM_Plex_Mono, IBM_Plex_Sans, Newsreader } from 'next/font/google';
 import './globals.css';

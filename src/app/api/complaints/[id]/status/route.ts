@@ -1,3 +1,4 @@
+// Next.js Route Handler (PATCH /api/complaints/[id]/status): enforces RBAC status transitions and updates complaint + timeline inside a Prisma $transaction.
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';

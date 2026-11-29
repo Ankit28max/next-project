@@ -58,10 +58,10 @@ This project delivers **JanSetu**, a production-minded web application engineere
                                          ▼
 +-----------------------------------------------------------------------------------+
 |                            NEXT.JS APP ROUTER TIER                                |
-|  [Route Handlers & Server Actions]            [Role Security Guards]             |
-|  - /api/complaints                            - requireAuth(['CITIZEN', etc.])   |
-|  - /api/upload (MIME & Hash Generation)       - Scoped Database Query Filters    |
-|  - /api/stats (Real Database Aggregations)    - Session Validation & Cookies     |
+|  [Server Components & Route Handlers]           [Role Security Guards]             |
+|  - Server Pages (Direct Prisma Reads)         - Nested Layouts (Citizen/Officer/Admin)|
+|  - /api/complaints & /status (Mutations)      - Scoped Database Query Filters    |
+|  - /api/upload (Magic Bytes + SHA-256)        - Session Validation & Cookies     |
 +-----------------------------------------------------------------------------------+
                                          │
                  ┌───────────────────────┴────────────────────────┐

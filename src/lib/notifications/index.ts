@@ -5,7 +5,7 @@ export interface CreateNotificationParams {
   complaintId?: string;
   title: string;
   message: string;
-  type?: 'STATUS_CHANGE' | 'ASSIGNMENT' | 'RESOLUTION' | 'ALERT' | 'INFO_REQUEST';
+  type?: 'STATUS_CHANGE' | 'ASSIGNMENT' | 'RESOLUTION' | 'ALERT' | 'FRAUD_ALERT' | 'INFO_REQUEST';
 }
 
 export async function createNotification({

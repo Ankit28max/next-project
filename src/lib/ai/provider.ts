@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CATEGORY_RULES, classifyComplaintDeterministic } from './classification';
 import { IAIProvider } from './types';
-import { AIClassificationResult, DuplicateDetectionMatch, FraudRiskAssessment } from '@/types';
+import { AIClassificationResult } from '@/types';
 
 const geminiResponseSchema = z.object({
   predictedCategory: z.string().min(1),
@@ -22,49 +22,6 @@ export class MockAIProvider implements IAIProvider {
   async classify(title: string, description: string, _imageUrl?: string): Promise<AIClassificationResult> {
     return classifyComplaintDeterministic(title, description);
   }
-
-  async assessFraud(
-    title: string,
-    description: string,
-    _categoryName: string,
-    _imageUrls?: string[],
-    _duplicateMatches: DuplicateDetectionMatch[] = []
-  ): Promise<FraudRiskAssessment> {
-    let score = 12;
-    const flagReasons: string[] = [];
-
-    const lower = `${title} ${description}`.toLowerCase();
-
-    if (lower.length < 25) {
-      score += 30;
-      flagReasons.push('Extremely short submission without location details');
-    }
-
-    if (lower.includes('fake') || lower.includes('test test') || lower.includes('spam')) {
-      score += 55;
-      flagReasons.push('Test / spam markers identified in text input');
-    }
-
-    const highThreshold = Number(process.env.FRAUD_ALERT_THRESHOLD) || 65;
-    const riskLevel = score >= highThreshold ? 'HIGH' : score >= 35 ? 'MEDIUM' : 'LOW';
-
-    return {
-      riskScore: score,
-      riskLevel,
-      flagReasons: flagReasons.length > 0 ? flagReasons : ['Verified genuine submission pattern'],
-      recommendedAction:
-        score >= highThreshold
-          ? 'Requires manual field officer verification before dispatch.'
-          : 'Standard department workflow.',
-      indicators: {
-        reusedImageAcrossComplaints: false,
-        descriptionSpamPattern: score > 40,
-        categoryImageMismatch: false,
-        velocityAlert: false,
-        suspiciousMetadata: false,
-      },
-    };
-  }
 }
 
 /**
@@ -82,8 +39,7 @@ export class GeminiAIProvider implements IAIProvider {
 
   async classify(title: string, description: string, imageUrl?: string): Promise<AIClassificationResult> {
     if (!this.apiKey) {
-      const mock = new MockAIProvider();
-      return mock.classify(title, description, imageUrl);
+      return new MockAIProvider().classify(title, description, imageUrl);
     }
 
     try {
@@ -138,19 +94,7 @@ Return a strict JSON response with:
       console.warn('Gemini API call failed, using deterministic fallback:', err);
     }
 
-    const fallback = new MockAIProvider();
-    return fallback.classify(title, description, imageUrl);
-  }
-
-  async assessFraud(
-    title: string,
-    description: string,
-    categoryName: string,
-    imageUrls?: string[],
-    duplicateMatches: DuplicateDetectionMatch[] = []
-  ): Promise<FraudRiskAssessment> {
-    const mock = new MockAIProvider();
-    return mock.assessFraud(title, description, categoryName, imageUrls, duplicateMatches);
+    return new MockAIProvider().classify(title, description, imageUrl);
   }
 }
 

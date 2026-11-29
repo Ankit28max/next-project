@@ -14,6 +14,30 @@ export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 
 export type FraudRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 
+export const ALL_COMPLAINT_STATUSES: ComplaintStatus[] = [
+  'SUBMITTED',
+  'UNDER_REVIEW',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'AWAITING_CITIZEN_RESPONSE',
+  'RESOLVED',
+  'REJECTED',
+  'REOPENED',
+];
+
+export const OPEN_COMPLAINT_STATUSES: ComplaintStatus[] = [
+  'SUBMITTED',
+  'UNDER_REVIEW',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'AWAITING_CITIZEN_RESPONSE',
+  'REOPENED',
+];
+
+export const ALL_PRIORITIES: Priority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+
+export const ALL_RISK_LEVELS: FraudRiskLevel[] = ['LOW', 'MEDIUM', 'HIGH'];
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -38,19 +62,6 @@ export interface ApiResponse<T = any> {
   data?: T;
   error?: string;
   message?: string;
-}
-
-export interface ComplaintSubmissionInput {
-  title: string;
-  description: string;
-  categoryId?: string;
-  preferredDepartmentId?: string;
-  address: string;
-  latitude?: number;
-  longitude?: number;
-  urgencyDeclared?: boolean;
-  consentGiven: boolean;
-  imageUrls?: string[];
 }
 
 export interface AIClassificationResult {

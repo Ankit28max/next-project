@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
+import type { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { AuthUser, Role } from '@/types';
 
@@ -91,17 +92,28 @@ export async function getSessionUser(): Promise<AuthUser | null> {
 }
 
 /**
- * Server-side guard to strictly enforce role-based access
+ * Sets or clears the HTTP-only JWT session cookie on an API response.
  */
-export async function requireAuth(allowedRoles?: Role[]): Promise<AuthUser> {
-  const user = await getSessionUser();
-  if (!user) {
-    throw new Error('UNAUTHORIZED: Authentication required to access this resource');
-  }
+export function setSessionCookie(response: NextResponse, token: string): void {
+  response.cookies.set({
+    name: AUTH_COOKIE_NAME,
+    value: token,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60,
+  });
+}
 
-  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
-    throw new Error(`FORBIDDEN: Access denied for role ${user.role}`);
-  }
-
-  return user;
+export function clearSessionCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: AUTH_COOKIE_NAME,
+    value: '',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
 }

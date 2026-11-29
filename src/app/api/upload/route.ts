@@ -1,3 +1,4 @@
+// Next.js Route Handler (POST /api/upload): validates image magic bytes, computes a SHA-256 hash, and stores uploads in public/uploads.
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth/session';
 import crypto from 'crypto';

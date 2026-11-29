@@ -135,16 +135,3 @@ export function generateReferenceNumber(): string {
   const randomPart = Math.floor(100000 + Math.random() * 900000);
   return `GRV-${year}-${randomPart}`;
 }
-
-/**
- * Generates a simple hex hash string for content or image representation
- */
-export function generateSimpleHash(input: string): string {
-  let hash = 0;
-  for (let i = 0; i < input.length; i++) {
-    const char = input.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash |= 0;
-  }
-  return Math.abs(hash).toString(16).padStart(8, '0');
-}
