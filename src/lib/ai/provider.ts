@@ -90,7 +90,7 @@ export class GeminiAIProvider implements IAIProvider {
   version: string;
   private apiKey: string;
 
-  constructor(apiKey: string, model = process.env.GEMINI_MODEL || 'gemini-2.5-flash') {
+  constructor(apiKey: string, model = process.env.GEMINI_MODEL || 'gemini-3.8-flash') {
     this.apiKey = apiKey.trim();
     this.version = model.trim();
   }
