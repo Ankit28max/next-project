@@ -91,14 +91,36 @@ export async function POST(req: NextRequest) {
     const uniqueFileName = `${crypto.randomUUID()}${detected.extension}`;
     let storageUrl: string;
 
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const blobToken =
+      process.env.BLOB_READ_WRITE_TOKEN ||
+      Object.entries(process.env).find(
+        ([key, val]) => key.endsWith('_READ_WRITE_TOKEN') && Boolean(val)
+      )?.[1];
+
+    if (blobToken) {
       // Production (Vercel): the filesystem is read-only, so store images in Vercel Blob.
       const blob = await put(`uploads/${uniqueFileName}`, buffer, {
         access: 'public',
         contentType: detected.mimeType,
         addRandomSuffix: false,
+        token: blobToken,
       });
       storageUrl = blob.url;
+    } else if (process.env.VERCEL) {
+      const blobEnvKeys = Object.keys(process.env).filter(
+        (k) => k.includes('BLOB') || k.includes('TOKEN')
+      );
+      console.error(
+        'Missing Vercel Blob token in production. Detected matching env keys:',
+        blobEnvKeys
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Blob storage is not configured (missing BLOB_READ_WRITE_TOKEN).',
+        },
+        { status: 500 }
+      );
     } else {
       // Local development: store images under public/uploads.
       const uploadDir = path.join(process.cwd(), 'public', 'uploads');
