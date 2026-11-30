@@ -90,7 +90,7 @@ export class GeminiAIProvider implements IAIProvider {
   version: string;
   private apiKey: string;
 
-  constructor(apiKey: string, model = process.env.GEMINI_MODEL || 'gemini-3.8-flash') {
+  constructor(apiKey: string, model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite') {
     this.apiKey = apiKey.trim();
     this.version = model.trim();
   }
@@ -140,14 +140,23 @@ Return ONLY a strict JSON object with these exact keys:
       }
 
       const modelsToTry = Array.from(
-        new Set([this.version, 'gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+        new Set([this.version, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'])
       );
 
-      let lastError: unknown = null;
+      let lastError: Error | null = null;
 
       for (const modelName of modelsToTry) {
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
+            const generationConfig: Record<string, unknown> = {
+              responseMimeType: 'application/json',
+              temperature: 0.2,
+              maxOutputTokens: 1024,
+            };
+            if (modelName.includes('3.8')) {
+              generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+            }
+
             const res = await fetch(
               `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,
               {
@@ -158,12 +167,9 @@ Return ONLY a strict JSON object with these exact keys:
                 },
                 body: JSON.stringify({
                   contents: [{ parts }],
-                  generationConfig: {
-                    responseMimeType: 'application/json',
-                    temperature: 0.2,
-                  },
+                  generationConfig,
                 }),
-                signal: AbortSignal.timeout(10000),
+                signal: AbortSignal.timeout(20000),
               }
             );
 
@@ -172,9 +178,10 @@ Return ONLY a strict JSON object with these exact keys:
               lastError = new Error(
                 `Gemini API (${modelName}) returned status ${res.status}: ${errBody.slice(0, 300)}`
               );
+              console.warn(lastError.message);
               // Retry once after short delay on transient 503/429, then move to fallback model
               if ((res.status === 503 || res.status === 429) && attempt === 0) {
-                await new Promise((resolve) => setTimeout(resolve, 750));
+                await new Promise((resolve) => setTimeout(resolve, 600));
                 continue;
               }
               break;
@@ -211,10 +218,9 @@ Return ONLY a strict JSON object with these exact keys:
             }
             break;
           } catch (attemptErr) {
-            lastError = attemptErr;
-            if (attempt === 0) {
-              await new Promise((resolve) => setTimeout(resolve, 500));
-            }
+            lastError = new Error(`Gemini API (${modelName}) failed: ${String(attemptErr)}`);
+            console.warn(lastError.message);
+            break;
           }
         }
       }
