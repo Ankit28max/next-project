@@ -139,51 +139,88 @@ Return ONLY a strict JSON object with these exact keys:
         parts.push({ inlineData: inlineImage });
       }
 
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.version)}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': this.apiKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0.2,
-            },
-          }),
-          signal: AbortSignal.timeout(15000),
-        }
+      const modelsToTry = Array.from(
+        new Set([this.version, 'gemini-3.8-flash', 'gemini-3.5-flash-lite'])
       );
 
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => '');
-        throw new Error(`Gemini API returned status ${res.status}: ${errBody.slice(0, 300)}`);
+      let lastError: unknown = null;
+
+      for (const modelName of modelsToTry) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': this.apiKey,
+                },
+                body: JSON.stringify({
+                  contents: [{ parts }],
+                  generationConfig: {
+                    responseMimeType: 'application/json',
+                    temperature: 0.2,
+                  },
+                }),
+                signal: AbortSignal.timeout(10000),
+              }
+            );
+
+            if (!res.ok) {
+              const errBody = await res.text().catch(() => '');
+              lastError = new Error(
+                `Gemini API (${modelName}) returned status ${res.status}: ${errBody.slice(0, 300)}`
+              );
+              // Retry once after short delay on transient 503/429, then move to fallback model
+              if ((res.status === 503 || res.status === 429) && attempt === 0) {
+                await new Promise((resolve) => setTimeout(resolve, 750));
+                continue;
+              }
+              break;
+            }
+
+            const data = await res.json();
+            const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (rawText) {
+              const cleaned = rawText
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/\s*```$/, '')
+                .trim();
+              const validated = geminiResponseSchema.safeParse(JSON.parse(cleaned));
+              if (validated.success) {
+                this.version = modelName;
+                const matchedRule = CATEGORY_RULES.find(
+                  (r) =>
+                    r.categoryName.toLowerCase() === validated.data.predictedCategory.toLowerCase()
+                );
+                return {
+                  predictedCategory: matchedRule?.categoryName || validated.data.predictedCategory,
+                  predictedCategoryCode: matchedRule?.categoryCode || 'OTHER',
+                  confidence: Math.round(validated.data.confidence * 100) / 100,
+                  explanation: validated.data.explanation,
+                  recommendedDepartmentCode: validated.data.recommendedDepartmentCode,
+                  suggestedPriority: validated.data.suggestedPriority,
+                  imageVerified: hasImage,
+                  imageMatchesComplaint: hasImage
+                    ? (validated.data.imageMatchesComplaint ?? true)
+                    : undefined,
+                  imageAssessment: hasImage ? validated.data.imageAssessment : undefined,
+                };
+              }
+            }
+            break;
+          } catch (attemptErr) {
+            lastError = attemptErr;
+            if (attempt === 0) {
+              await new Promise((resolve) => setTimeout(resolve, 500));
+            }
+          }
+        }
       }
 
-      const data = await res.json();
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (rawText) {
-        const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-        const validated = geminiResponseSchema.safeParse(JSON.parse(cleaned));
-        if (validated.success) {
-          const matchedRule = CATEGORY_RULES.find(
-            (r) => r.categoryName.toLowerCase() === validated.data.predictedCategory.toLowerCase()
-          );
-          return {
-            predictedCategory: matchedRule?.categoryName || validated.data.predictedCategory,
-            predictedCategoryCode: matchedRule?.categoryCode || 'OTHER',
-            confidence: Math.round(validated.data.confidence * 100) / 100,
-            explanation: validated.data.explanation,
-            recommendedDepartmentCode: validated.data.recommendedDepartmentCode,
-            suggestedPriority: validated.data.suggestedPriority,
-            imageVerified: hasImage,
-            imageMatchesComplaint: hasImage ? (validated.data.imageMatchesComplaint ?? true) : undefined,
-            imageAssessment: hasImage ? validated.data.imageAssessment : undefined,
-          };
-        }
+      if (lastError) {
+        throw lastError;
       }
     } catch (err) {
       console.error('Gemini API call failed, using deterministic fallback:', err);
