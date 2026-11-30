@@ -72,6 +72,9 @@ export interface AIClassificationResult {
   recommendedDepartmentId?: string;
   recommendedDepartmentCode?: string;
   suggestedPriority: Priority;
+  imageVerified?: boolean;
+  imageMatchesComplaint?: boolean;
+  imageAssessment?: string;
 }
 
 export interface DuplicateDetectionMatch {

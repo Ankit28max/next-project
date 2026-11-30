@@ -13,6 +13,7 @@ import { createNotification } from '@/lib/notifications';
 import { logAuditEvent } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 const SAFE_UPLOAD_URL_REGEX = /^\/uploads\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i;
 // Images stored in Vercel Blob (production) — only Vercel's public blob host is trusted.

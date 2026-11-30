@@ -112,6 +112,8 @@ export async function runFullAIProcessingPipeline({
       categoryName: classification.predictedCategory,
       selectedCategoryName,
       imageHashes: allHashes,
+      imageMatchesComplaint: classification.imageMatchesComplaint,
+      imageAssessment: classification.imageAssessment,
       latitude,
       longitude,
       duplicateMatches: duplicateResult.matches,

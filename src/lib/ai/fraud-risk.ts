@@ -11,6 +11,8 @@ export interface FraudAssessmentParams {
   selectedCategoryName?: string | null;
   imageHash?: string | null;
   imageHashes?: string[];
+  imageMatchesComplaint?: boolean;
+  imageAssessment?: string;
   latitude?: number | null;
   longitude?: number | null;
   duplicateMatches?: DuplicateDetectionMatch[];
@@ -25,6 +27,8 @@ export async function assessFraudRisk({
   selectedCategoryName = null,
   imageHash,
   imageHashes = [],
+  imageMatchesComplaint,
+  imageAssessment,
 }: FraudAssessmentParams): Promise<FraudRiskAssessment> {
   let riskScore = 10; // Baseline low risk score
   const flagReasons: string[] = [];
@@ -118,7 +122,18 @@ export async function assessFraudRisk({
     }
   }
 
-  // 4. Category & Description Semantic Consistency (uses unified CATEGORY_RULES)
+  // 4. Visual Evidence Verification (from Multimodal AI Vision when enabled)
+  if (imageMatchesComplaint === false) {
+    riskScore += 55;
+    indicators.categoryImageMismatch = true;
+    flagReasons.push(
+      imageAssessment
+        ? `Visual evidence mismatch: ${imageAssessment}`
+        : 'Visual evidence mismatch: Uploaded photo does not appear to depict the reported civic issue.'
+    );
+  }
+
+  // 5. Category & Description Semantic Consistency (uses unified CATEGORY_RULES)
   const targetCategoryName = selectedCategoryName || categoryName;
   const matchedRule = CATEGORY_RULES.find(
     (rule) => rule.categoryName.toLowerCase() === targetCategoryName.toLowerCase()

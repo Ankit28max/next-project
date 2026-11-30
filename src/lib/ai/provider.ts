@@ -1,3 +1,5 @@
+import fs from 'fs/promises';
+import path from 'path';
 import { z } from 'zod';
 import { CATEGORY_RULES, classifyComplaintDeterministic } from './classification';
 import { IAIProvider } from './types';
@@ -9,7 +11,62 @@ const geminiResponseSchema = z.object({
   explanation: z.string().min(1),
   recommendedDepartmentCode: z.enum(['PWD', 'WATER', 'ELEC', 'HEALTH']),
   suggestedPriority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
+  imageMatchesComplaint: z.boolean().optional(),
+  imageAssessment: z.string().optional(),
 });
+
+const SAFE_BLOB_URL_REGEX =
+  /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/uploads\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i;
+const SAFE_LOCAL_UPLOAD_REGEX = /^\/uploads\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i;
+
+function inferMimeType(url: string, headerType?: string | null): string {
+  if (headerType && /^image\/(jpeg|png|webp)$/i.test(headerType.split(';')[0].trim())) {
+    return headerType.split(';')[0].trim().toLowerCase();
+  }
+  const lower = url.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+async function loadImageInlineData(
+  imageUrl?: string
+): Promise<{ mimeType: string; data: string } | null> {
+  if (!imageUrl || imageUrl.includes('..')) return null;
+
+  try {
+    if (SAFE_BLOB_URL_REGEX.test(imageUrl)) {
+      const res = await fetch(imageUrl, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return null;
+      const buffer = Buffer.from(await res.arrayBuffer());
+      if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) return null;
+      return {
+        mimeType: inferMimeType(imageUrl, res.headers.get('content-type')),
+        data: buffer.toString('base64'),
+      };
+    }
+
+    if (SAFE_LOCAL_UPLOAD_REGEX.test(imageUrl)) {
+      const fileName = path.basename(imageUrl);
+      const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
+      const resolvedPath = path.resolve(uploadsRoot, fileName);
+      if (!resolvedPath.startsWith(uploadsRoot + path.sep)) return null;
+      const buffer = await fs.readFile(resolvedPath);
+      if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) return null;
+      return {
+        mimeType: inferMimeType(imageUrl),
+        data: buffer.toString('base64'),
+      };
+    }
+  } catch (err) {
+    console.warn('Could not load image for Gemini vision analysis:', err);
+  }
+
+  return null;
+}
 
 /**
  * Deterministic Mock AI Provider
@@ -25,16 +82,17 @@ export class MockAIProvider implements IAIProvider {
 }
 
 /**
- * Live Google Gemini Provider
- * Activated when AI_PROVIDER="gemini" and GEMINI_API_KEY is configured in .env
+ * Live Google Gemini Multimodal Provider (Text + Vision)
+ * Activated when AI_PROVIDER="gemini" and GEMINI_API_KEY is configured in env.
  */
 export class GeminiAIProvider implements IAIProvider {
-  name = 'Google Gemini';
-  version = 'gemini-1.5-flash';
+  name = 'Google Gemini Vision';
+  version: string;
   private apiKey: string;
 
-  constructor(apiKey: string) {
-    this.apiKey = apiKey;
+  constructor(apiKey: string, model = process.env.GEMINI_MODEL || 'gemini-2.5-flash') {
+    this.apiKey = apiKey.trim();
+    this.version = model.trim();
   }
 
   async classify(title: string, description: string, imageUrl?: string): Promise<AIClassificationResult> {
@@ -43,55 +101,92 @@ export class GeminiAIProvider implements IAIProvider {
     }
 
     try {
-      const prompt = `You are a civic grievance classifier. Analyze this complaint:
+      const inlineImage = await loadImageInlineData(imageUrl);
+      const hasImage = Boolean(inlineImage);
+
+      const prompt = `You are a municipal civic grievance classifier and visual evidence verifier.
+Analyze this citizen complaint${hasImage ? ' AND the attached photograph' : ''}:
+
 Title: ${title}
 Description: ${description}
-Return a strict JSON response with:
+
+${
+  hasImage
+    ? `Carefully inspect the attached image:
+- Determine what the image actually depicts.
+- Check whether the image genuinely shows a real-world civic/municipal infrastructure problem matching the complaint text.
+- If the image is unrelated, random, a meme, selfie, blank/screenshot, indoor personal object, or contradicts the complaint text, set "imageMatchesComplaint" to false and lower "confidence" (e.g. 0.15 to 0.45).
+- If the image genuinely supports the civic issue, set "imageMatchesComplaint" to true and set "confidence" appropriately (e.g. 0.78 to 0.98).`
+    : 'No photo was attached. Classify based on the complaint text alone and omit or set imageMatchesComplaint to true.'
+}
+
+Return ONLY a strict JSON object with these exact keys:
 {
   "predictedCategory": "Roads & Potholes" | "Water Supply & Leakage" | "Sanitation & Garbage" | "Streetlights & Electricity" | "Drainage & Sewage" | "Public Property Damage" | "Other Civic Issues",
-  "confidence": number between 0.7 and 0.99,
-  "explanation": "brief reason for classification",
+  "confidence": number between 0.05 and 0.99,
+  "explanation": "1-2 sentence explanation referencing the complaint details${hasImage ? ' and what is visible in the photo' : ''}",
   "recommendedDepartmentCode": "PWD" | "WATER" | "ELEC" | "HEALTH",
-  "suggestedPriority": "LOW" | "MEDIUM" | "HIGH" | "URGENT"
+  "suggestedPriority": "LOW" | "MEDIUM" | "HIGH" | "URGENT",
+  "imageMatchesComplaint": boolean,
+  "imageAssessment": "short 1-sentence description of what the uploaded image actually shows (or 'No image attached')"
 }`;
 
+      const parts: Array<
+        { text: string } | { inlineData: { mimeType: string; data: string } }
+      > = [{ text: prompt }];
+
+      if (inlineImage) {
+        parts.push({ inlineData: inlineImage });
+      }
+
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${this.apiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.version)}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': this.apiKey,
+          },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json' },
+            contents: [{ parts }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.2,
+            },
           }),
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(15000),
         }
       );
 
       if (!res.ok) {
-        throw new Error(`Gemini API returned status ${res.status}`);
+        const errBody = await res.text().catch(() => '');
+        throw new Error(`Gemini API returned status ${res.status}: ${errBody.slice(0, 300)}`);
       }
 
       const data = await res.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (text) {
-        const validated = geminiResponseSchema.safeParse(JSON.parse(text));
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (rawText) {
+        const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+        const validated = geminiResponseSchema.safeParse(JSON.parse(cleaned));
         if (validated.success) {
           const matchedRule = CATEGORY_RULES.find(
             (r) => r.categoryName.toLowerCase() === validated.data.predictedCategory.toLowerCase()
           );
           return {
-            predictedCategory: validated.data.predictedCategory,
+            predictedCategory: matchedRule?.categoryName || validated.data.predictedCategory,
             predictedCategoryCode: matchedRule?.categoryCode || 'OTHER',
             confidence: Math.round(validated.data.confidence * 100) / 100,
             explanation: validated.data.explanation,
             recommendedDepartmentCode: validated.data.recommendedDepartmentCode,
             suggestedPriority: validated.data.suggestedPriority,
+            imageVerified: hasImage,
+            imageMatchesComplaint: hasImage ? (validated.data.imageMatchesComplaint ?? true) : undefined,
+            imageAssessment: hasImage ? validated.data.imageAssessment : undefined,
           };
         }
       }
     } catch (err) {
-      console.warn('Gemini API call failed, using deterministic fallback:', err);
+      console.error('Gemini API call failed, using deterministic fallback:', err);
     }
 
     return new MockAIProvider().classify(title, description, imageUrl);
@@ -99,8 +194,8 @@ Return a strict JSON response with:
 }
 
 export function getAIProvider(): IAIProvider {
-  const providerType = process.env.AI_PROVIDER || 'mock';
-  const geminiKey = process.env.GEMINI_API_KEY;
+  const providerType = (process.env.AI_PROVIDER || 'mock').trim().toLowerCase();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (providerType === 'gemini' && geminiKey) {
     return new GeminiAIProvider(geminiKey);
