@@ -1,5 +1,6 @@
-// Next.js Route Handler (POST /api/upload): validates image magic bytes, computes a SHA-256 hash, and stores uploads in public/uploads.
+// Next.js Route Handler (POST /api/upload): validates image magic bytes, computes a SHA-256 hash, and stores uploads in Vercel Blob (production) or public/uploads (local dev).
 import { NextRequest, NextResponse } from 'next/server';
+import { put } from '@vercel/blob';
 import { getSessionUser } from '@/lib/auth/session';
 import crypto from 'crypto';
 import fs from 'fs/promises';
@@ -87,15 +88,26 @@ export async function POST(req: NextRequest) {
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const imageHash = `sha256-${sha256.slice(0, 32)}`;
 
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads');
-    await fs.mkdir(uploadDir, { recursive: true });
-
     const uniqueFileName = `${crypto.randomUUID()}${detected.extension}`;
-    const filePath = path.join(uploadDir, uniqueFileName);
-    await fs.writeFile(filePath, buffer);
+    let storageUrl: string;
+
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      // Production (Vercel): the filesystem is read-only, so store images in Vercel Blob.
+      const blob = await put(`uploads/${uniqueFileName}`, buffer, {
+        access: 'public',
+        contentType: detected.mimeType,
+        addRandomSuffix: false,
+      });
+      storageUrl = blob.url;
+    } else {
+      // Local development: store images under public/uploads.
+      const uploadDir = path.join(process.cwd(), 'public', 'uploads');
+      await fs.mkdir(uploadDir, { recursive: true });
+      await fs.writeFile(path.join(uploadDir, uniqueFileName), buffer);
+      storageUrl = `/uploads/${uniqueFileName}`;
+    }
 
     const safeOriginalName = path.basename(file.name).replace(/[^\w.\- ]/g, '_').slice(0, 120);
-    const storageUrl = `/uploads/${uniqueFileName}`;
 
     return NextResponse.json(
       {

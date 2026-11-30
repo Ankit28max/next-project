@@ -15,6 +15,14 @@ import { logAuditEvent } from '@/lib/audit';
 export const dynamic = 'force-dynamic';
 
 const SAFE_UPLOAD_URL_REGEX = /^\/uploads\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i;
+// Images stored in Vercel Blob (production) — only Vercel's public blob host is trusted.
+const SAFE_BLOB_URL_REGEX =
+  /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/uploads\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i;
+
+function isSafeStorageUrl(url: string): boolean {
+  if (url.includes('..')) return false;
+  return SAFE_UPLOAD_URL_REGEX.test(url) || SAFE_BLOB_URL_REGEX.test(url);
+}
 
 const createComplaintSchema = z.object({
   title: z.string().trim().min(5, 'Title must be at least 5 characters').max(150),
@@ -31,7 +39,7 @@ const createComplaintSchema = z.object({
       z.object({
         storageUrl: z
           .string()
-          .refine((url) => SAFE_UPLOAD_URL_REGEX.test(url) && !url.includes('..'), {
+          .refine(isSafeStorageUrl, {
             message: 'Invalid image storage URL',
           }),
         fileName: z.string().min(1).max(255),
@@ -46,11 +54,18 @@ const createComplaintSchema = z.object({
 
 async function computeServerImageHash(storageUrl: string): Promise<string | null> {
   try {
-    const fileName = path.basename(storageUrl);
-    const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
-    const resolvedPath = path.resolve(uploadsRoot, fileName);
-    if (!resolvedPath.startsWith(uploadsRoot + path.sep)) return null;
-    const buffer = await fs.readFile(resolvedPath);
+    let buffer: Buffer;
+    if (SAFE_BLOB_URL_REGEX.test(storageUrl)) {
+      const res = await fetch(storageUrl, { cache: 'no-store' });
+      if (!res.ok) return null;
+      buffer = Buffer.from(await res.arrayBuffer());
+    } else {
+      const fileName = path.basename(storageUrl);
+      const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
+      const resolvedPath = path.resolve(uploadsRoot, fileName);
+      if (!resolvedPath.startsWith(uploadsRoot + path.sep)) return null;
+      buffer = await fs.readFile(resolvedPath);
+    }
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     return `sha256-${sha256.slice(0, 32)}`;
   } catch {
