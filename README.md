@@ -35,6 +35,8 @@ In civic governance, traditional portals suffer from three primary bottlenecks:
 | **AI Layer** | Dual Provider Architecture | Deterministic Academic Engine + Google Gemini Multimodal Vision |
 | **Testing** | Vitest | Automated unit and integration testing of algorithms & auth |
 
+<!-- Frontend UI layer: React 18 functional components, Tailwind CSS, and SSR-safe Leaflet maps -->
+
 ---
 
 ## 👥 Roles & Permissions Matrix
