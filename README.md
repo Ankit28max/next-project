@@ -212,3 +212,5 @@ The test suite validates:
 ## 📜 Academic Project Notice
 This project was developed for a university capstone engineering project under the topic **Smart Grievance Redressal & Fake Complaint Detection System**.
 All simulated citizen profiles, photos, and grievances are designed for educational demonstration and research into algorithmic civic transparency.
+
+<!-- Documentation note: verified React & Next.js project setup -->
