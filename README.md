@@ -169,6 +169,8 @@ The test suite validates:
 - Urgency priority elevation
 - Password hashing and JWT session role verification
 
+<!-- Refer to EXPLANATION_GUIDE.md for live demo steps and evaluation Q&A -->
+
 ---
 
 ## 📁 Repository Structure
